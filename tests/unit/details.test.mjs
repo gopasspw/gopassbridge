@@ -107,6 +107,12 @@ describe('onEntryData', () => {
             expect(document.getElementsByClassName('detail-clickable-value').length).toBe(0);
         });
 
+        test('filtered keys always hides "passkey"', async () => {
+            await details.onEntryData(loginElement, { passkey: '{"key":"secret"}', Passkey: '{"key":"secret"}' });
+            expect(document.getElementsByClassName('detail-key').length).toBe(0);
+            expect(document.getElementsByClassName('detail-clickable-value').length).toBe(0);
+        });
+
         test('url values', async () => {
             await details.onEntryData(loginElement, { hallo: 'https://hallo.welt.test' });
             expect(document.getElementsByClassName('detail-key')[0].innerText).toBe('hallo:');
