@@ -148,6 +148,30 @@
     "message": "Logindaten für HTTP-Basic-Authentifizierung zur Verfügung stellen",
     "description": "label of handle auth requests checkbox"
   },
+  "optionsUsePasskeysLabel": {
+    "message": "Passkeys (WebAuthn) aus Gopass verwenden (benötigt gopass-jsonapi 1.17.6+)",
+    "description": "label of use passkeys checkbox"
+  },
+  "passkeyPickerTitle": {
+    "message": "Passkey auswählen",
+    "description": "Title of the passkey picker popup window"
+  },
+  "passkeyPickerDescription": {
+    "message": "Passkey auswählen zum Anmelden bei",
+    "description": "Description in passkey picker popup, origin will be appended"
+  },
+  "passkeyPickerFallbackButton": {
+    "message": "Browser-Passkey verwenden",
+    "description": "Button to fall back to the browser's built-in WebAuthn authenticator"
+  },
+  "passkeyPickerCancelButton": {
+    "message": "Abbrechen",
+    "description": "Button to cancel passkey selection"
+  },
+  "passkeyUnsupportedBrowserMessage": {
+    "message": "Passkey-Unterstützung benötigt Firefox 128+ oder Chrome 105+ mit dynamischer Scripting-API.",
+    "description": "Notification shown when enabling passkeys on an unsupported browser version"
+  },
   "optionsDefaultFolderLabel": {
     "message": "Standardordner für neue Logins",
     "description": "label of default folder"

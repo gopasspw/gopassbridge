@@ -74,6 +74,25 @@ describe('sendNativeMessage', () => {
     });
 });
 
+describe('connectNativeApp', () => {
+    test('connects to native messaging app', () => {
+        const fakePort = { postMessage: vi.fn() };
+        browser.runtime.connectNative.mockReturnValue(fakePort);
+        expect(generic.connectNativeApp()).toBe(fakePort);
+        expect(browser.runtime.connectNative).toHaveBeenCalledWith('com.justwatch.gopass');
+    });
+});
+
+describe('isVersionAtLeast', () => {
+    test('compares semver tuples accurately', () => {
+        expect(generic.isVersionAtLeast(null, [1, 17, 6])).toBe(false);
+        expect(generic.isVersionAtLeast({ major: 1, minor: 17, patch: 5 }, [1, 17, 6])).toBe(false);
+        expect(generic.isVersionAtLeast({ major: 1, minor: 17, patch: 6 }, [1, 17, 6])).toBe(true);
+        expect(generic.isVersionAtLeast({ major: 1, minor: 18, patch: 0 }, [1, 17, 6])).toBe(true);
+        expect(generic.isVersionAtLeast({ major: 2, minor: 0, patch: 0 }, [1, 17, 6])).toBe(true);
+    });
+});
+
 describe('urlDomain', () => {
     test('extracts hostname', () => {
         expect(generic.urlDomain('http://www.muh.maeh.test:80/some/path?maeh')).toEqual('www.muh.maeh.test');

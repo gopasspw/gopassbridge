@@ -66,18 +66,21 @@ function _processMessage(message, sender, _) {
     console.log('Processing message', message.type, sender);
 
     if (sender.tab) {
-        return _processTabMessage(message, sender.url);
+        return _processTabMessage(message, sender);
     } else {
         return _processExtensionMessage(message);
     }
 }
 
-function _processTabMessage(message, senderUrl) {
+function _processTabMessage(message, sender) {
     const { entry } = message;
 
     switch (message.type) {
         case 'LOGIN_TAB':
-            return _tryToResolveCurrentAuthRequest(entry, senderUrl);
+            return _tryToResolveCurrentAuthRequest(entry, sender.url);
+        case 'PASSKEY_PICKER_GET':
+        case 'PASSKEY_PICKER_RESULT':
+            return handlePasskeyPickerMessage(message, sender);
         default:
             throw new Error(
                 `Background script received unexpected message ${JSON.stringify(
@@ -225,6 +228,8 @@ function initBackground() {
         { urls: ['<all_urls>'] },
         isChrome() ? ['asyncBlocking'] : ['blocking']
     );
+
+    initPasskeyBackground();
 }
 
 initBackground();

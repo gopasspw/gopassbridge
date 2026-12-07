@@ -65,6 +65,7 @@
     "storage",
     "nativeMessaging",
     "notifications",
+    "scripting",
     "webRequest",
     "webRequestAuthProvider"
   ],

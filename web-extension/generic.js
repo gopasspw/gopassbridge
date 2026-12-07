@@ -5,6 +5,7 @@ const DEFAULT_SETTINGS = {
     sendnotifications: true,
     submitafterfill: true,
     handleauthrequests: true,
+    usepasskeys: false,
     defaultfolder: 'Account',
     omitkeys: 'otpauth,totp',
     defaultpasswordlength: 24,
@@ -14,9 +15,20 @@ const DEFAULT_SETTINGS = {
 globalThis.LAST_DOMAIN_SEARCH_PREFIX = 'LAST_DOMAIN_SEARCH_';
 globalThis.LAST_DETAIL_VIEW_PREFIX = 'LAST_DETAIL_VIEW_';
 
+const NATIVE_APP = 'com.justwatch.gopass';
 const REQUIRED_GOPASS_VERSION = [1, 8, 5];
 
 let versionOK;
+
+function isVersionAtLeast(response, required) {
+    const [major, minor, patch] = required;
+    return Boolean(
+        response &&
+            (response.major > major ||
+                (response.major === major &&
+                    (response.minor > minor || (response.minor === minor && response.patch >= patch))))
+    );
+}
 
 function checkVersion() {
     if (versionOK) {
@@ -24,14 +36,7 @@ function checkVersion() {
     }
 
     return sendNativeAppMessage({ type: 'getVersion' }).then((response) => {
-        const major = REQUIRED_GOPASS_VERSION[0];
-        const minor = REQUIRED_GOPASS_VERSION[1];
-        const patch = REQUIRED_GOPASS_VERSION[2];
-        if (
-            response.major > major ||
-            (response.major === major &&
-                (response.minor > minor || (response.minor === minor && response.patch >= patch)))
-        ) {
+        if (isVersionAtLeast(response, REQUIRED_GOPASS_VERSION)) {
             versionOK = true;
             console.log('Version is OK');
             return Promise.resolve();
@@ -50,9 +55,12 @@ function getSettings() {
 }
 
 function sendNativeAppMessage(message) {
-    const app = 'com.justwatch.gopass';
     console.log(JSON.stringify(message));
-    return browser.runtime.sendNativeMessage(app, message);
+    return browser.runtime.sendNativeMessage(NATIVE_APP, message);
+}
+
+function connectNativeApp() {
+    return browser.runtime.connectNative(NATIVE_APP);
 }
 
 function logError(error) {
@@ -138,6 +146,9 @@ function isChrome() {
 try {
     module.exports = {
         sendNativeAppMessage,
+        connectNativeApp,
+        isVersionAtLeast,
+        getSettings,
         executeOnSetting,
         urlDomain,
         setLocalStorageKey,
