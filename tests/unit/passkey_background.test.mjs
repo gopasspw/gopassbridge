@@ -153,12 +153,43 @@ describe('passkey_background', () => {
     });
 
     describe('content script registration and init', () => {
-        test('registers and unregisters dynamic content scripts based on usepasskeys setting', async () => {
+        test('registers, skips already-registered, force-reregisters, and unregisters dynamic content scripts', async () => {
             getSettingsMock.mockResolvedValueOnce({ usepasskeys: true });
+            browser.scripting.unregisterContentScripts.mockRejectedValueOnce(new Error('not registered yet'));
             await expect(pb.syncPasskeyContentScripts()).resolves.toBe(true);
             expect(browser.scripting.unregisterContentScripts).toHaveBeenCalledWith({ ids: pb.PASSKEY_SCRIPT_IDS });
             expect(browser.scripting.registerContentScripts).toHaveBeenCalledWith(pb.PASSKEY_SCRIPTS);
 
+            // Already registered -> skips unregister/register on routine sync
+            browser.scripting.unregisterContentScripts.mockClear();
+            browser.scripting.registerContentScripts.mockClear();
+            browser.scripting.getRegisteredContentScripts.mockResolvedValueOnce(
+                pb.PASSKEY_SCRIPT_IDS.map((id) => ({ id }))
+            );
+            getSettingsMock.mockResolvedValueOnce({ usepasskeys: true });
+            await expect(pb.syncPasskeyContentScripts()).resolves.toBe(true);
+            expect(browser.scripting.unregisterContentScripts).not.toHaveBeenCalled();
+            expect(browser.scripting.registerContentScripts).not.toHaveBeenCalled();
+
+            // force: true re-registers even when already present
+            getSettingsMock.mockResolvedValueOnce({ usepasskeys: true });
+            await expect(pb.syncPasskeyContentScripts({ force: true })).resolves.toBe(true);
+            expect(browser.scripting.registerContentScripts).toHaveBeenCalledWith(pb.PASSKEY_SCRIPTS);
+
+            // getRegisteredContentScripts error or missing falls back to re-registering
+            browser.scripting.registerContentScripts.mockClear();
+            browser.scripting.getRegisteredContentScripts.mockRejectedValueOnce(new Error('query failed'));
+            getSettingsMock.mockResolvedValueOnce({ usepasskeys: true });
+            await expect(pb.syncPasskeyContentScripts()).resolves.toBe(true);
+            expect(browser.scripting.registerContentScripts).toHaveBeenCalledTimes(1);
+
+            browser.scripting.registerContentScripts.mockClear();
+            delete browser.scripting.getRegisteredContentScripts;
+            getSettingsMock.mockResolvedValueOnce({ usepasskeys: true });
+            await expect(pb.syncPasskeyContentScripts()).resolves.toBe(true);
+            expect(browser.scripting.registerContentScripts).toHaveBeenCalledTimes(1);
+
+            // Disabled -> unregisters and does not register
             browser.scripting.registerContentScripts.mockClear();
             getSettingsMock.mockResolvedValueOnce({ usepasskeys: false });
             browser.scripting.unregisterContentScripts.mockRejectedValueOnce(new Error('not registered'));
@@ -166,12 +197,55 @@ describe('passkey_background', () => {
             expect(browser.scripting.registerContentScripts).not.toHaveBeenCalled();
         });
 
+        test('serializes concurrent sync calls to avoid duplicate script ID races on startup', async () => {
+            const registered = new Set();
+            let resolveFirstUnregister;
+            browser.scripting.getRegisteredContentScripts.mockImplementation(() =>
+                Promise.resolve(Array.from(registered, (id) => ({ id })))
+            );
+            browser.scripting.unregisterContentScripts.mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        resolveFirstUnregister = () => {
+                            registered.clear();
+                            resolve();
+                        };
+                    })
+            );
+            browser.scripting.unregisterContentScripts.mockImplementation(() => {
+                registered.clear();
+                return Promise.resolve();
+            });
+            browser.scripting.registerContentScripts.mockImplementation((scripts) => {
+                for (const s of scripts) {
+                    if (registered.has(s.id)) {
+                        return Promise.reject(new Error(`Duplicate script ID '${s.id}'`));
+                    }
+                    registered.add(s.id);
+                }
+                return Promise.resolve();
+            });
+
+            const first = pb.syncPasskeyContentScripts({ force: true });
+            const second = pb.syncPasskeyContentScripts({ force: true });
+            await flushPromises();
+            resolveFirstUnregister();
+            await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+            expect(showNotificationOnSettingMock).not.toHaveBeenCalled();
+        });
+
         test('handles unsupported scripting API, registration failure, and storage failure gracefully', async () => {
             const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
+            // Background startup failure logs warning without spamming user notification
             browser.scripting.registerContentScripts.mockRejectedValueOnce(new Error('world MAIN not supported'));
             await expect(pb.syncPasskeyContentScripts()).resolves.toBe(false);
             expect(warnSpy).toHaveBeenCalled();
+            expect(showNotificationOnSettingMock).not.toHaveBeenCalled();
+
+            // Explicit user toggle notifies user on registration failure
+            browser.scripting.registerContentScripts.mockRejectedValueOnce(new Error('world MAIN not supported'));
+            await expect(pb.syncPasskeyContentScripts({ notifyUnsupported: true })).resolves.toBe(false);
             expect(showNotificationOnSettingMock).toHaveBeenCalledWith(
                 '__translated_passkeyUnsupportedBrowserMessage__'
             );
@@ -179,8 +253,15 @@ describe('passkey_background', () => {
             getSettingsMock.mockRejectedValueOnce(new Error('storage broken'));
             await expect(pb.syncPasskeyContentScripts()).resolves.toBe(false);
 
+            showNotificationOnSettingMock.mockClear();
             delete browser.scripting;
             await expect(pb.syncPasskeyContentScripts()).resolves.toBe(false);
+            expect(showNotificationOnSettingMock).not.toHaveBeenCalled();
+
+            await expect(pb.syncPasskeyContentScripts({ notifyUnsupported: true })).resolves.toBe(false);
+            expect(showNotificationOnSettingMock).toHaveBeenCalledWith(
+                '__translated_passkeyUnsupportedBrowserMessage__'
+            );
         });
 
         test('re-syncs on sync storage change for usepasskeys only', async () => {
@@ -199,8 +280,13 @@ describe('passkey_background', () => {
             await pb.initPasskeyBackground();
             expect(browser.runtime.onConnect.addListener).toHaveBeenCalledWith(pb.handlePasskeyConnect);
             expect(browser.storage.onChanged.addListener).toHaveBeenCalledWith(pb.handlePasskeyStorageChange);
-            expect(browser.runtime.onInstalled.addListener).toHaveBeenCalledWith(pb.syncPasskeyContentScripts);
-            expect(browser.runtime.onStartup.addListener).toHaveBeenCalledWith(pb.syncPasskeyContentScripts);
+            expect(browser.runtime.onInstalled.addListener).toHaveBeenCalledTimes(1);
+            expect(browser.runtime.onStartup.addListener).toHaveBeenCalledTimes(1);
+
+            const onInstalled = browser.runtime.onInstalled.addListener.mock.calls[0][0];
+            const onStartup = browser.runtime.onStartup.addListener.mock.calls[0][0];
+            await expect(onInstalled()).resolves.toBe(true);
+            await expect(onStartup()).resolves.toBe(true);
 
             delete browser.runtime.onInstalled;
             delete browser.runtime.onStartup;

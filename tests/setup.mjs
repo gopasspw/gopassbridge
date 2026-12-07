@@ -30,6 +30,7 @@ beforeEach(() => {
             getURL: vi.fn((path) => `chrome-extension://mock-id/${path}`),
         },
         scripting: {
+            getRegisteredContentScripts: vi.fn().mockResolvedValue([]),
             registerContentScripts: vi.fn().mockResolvedValue(undefined),
             unregisterContentScripts: vi.fn().mockResolvedValue(undefined),
         },

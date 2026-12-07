@@ -36,6 +36,7 @@ const VALID_WEBAUTHN_ERRORS = new Set([
 
 let activePasskeySession = null;
 let passkeyNativeVersionOK = false;
+let passkeyScriptSyncQueue = Promise.resolve();
 
 function _generatePickerRequestId() {
     const bytes = new Uint8Array(16);
@@ -411,38 +412,86 @@ function handlePasskeyConnect(port) {
     });
 }
 
-function syncPasskeyContentScripts() {
+function _hasRegisteredPasskeyScripts() {
+    if (!browser.scripting.getRegisteredContentScripts) {
+        return Promise.resolve(false);
+    }
+
+    return browser.scripting
+        .getRegisteredContentScripts({ ids: PASSKEY_SCRIPT_IDS })
+        .then(
+            (scripts) =>
+                Array.isArray(scripts) && PASSKEY_SCRIPT_IDS.every((id) => scripts.some((script) => script.id === id))
+        )
+        .catch(() => false);
+}
+
+function _doSyncPasskeyContentScripts(options) {
+    const force = Boolean(options?.force);
+    const notifyUnsupported = Boolean(options?.notifyUnsupported);
+
     if (!browser.scripting?.registerContentScripts) {
+        if (notifyUnsupported) {
+            showNotificationOnSetting(browser.i18n.getMessage('passkeyUnsupportedBrowserMessage'));
+        }
         return Promise.resolve(false);
     }
 
     return getSettings()
         .then((settings) => {
-            return browser.scripting
-                .unregisterContentScripts({ ids: PASSKEY_SCRIPT_IDS })
-                .catch(() => {})
-                .then(() => {
-                    if (!settings.usepasskeys) {
-                        return false;
-                    }
-                    return browser.scripting.registerContentScripts(PASSKEY_SCRIPTS).then(
-                        () => true,
-                        (err) => {
-                            console.warn('Failed to register passkey content scripts:', err);
-                            showNotificationOnSetting(browser.i18n.getMessage('passkeyUnsupportedBrowserMessage'));
-                            return false;
-                        }
+            if (!settings.usepasskeys) {
+                return browser.scripting
+                    .unregisterContentScripts({ ids: PASSKEY_SCRIPT_IDS })
+                    .catch(() => {})
+                    .then(() => false);
+            }
+
+            const checkExisting = force ? Promise.resolve(false) : _hasRegisteredPasskeyScripts();
+            return checkExisting.then((alreadyRegistered) => {
+                if (alreadyRegistered) {
+                    return true;
+                }
+                return browser.scripting
+                    .unregisterContentScripts({ ids: PASSKEY_SCRIPT_IDS })
+                    .catch(() => {})
+                    .then(() =>
+                        browser.scripting.registerContentScripts(PASSKEY_SCRIPTS).then(
+                            () => true,
+                            (err) => {
+                                console.warn('Failed to register passkey content scripts:', err);
+                                if (notifyUnsupported) {
+                                    showNotificationOnSetting(
+                                        browser.i18n.getMessage('passkeyUnsupportedBrowserMessage')
+                                    );
+                                }
+                                return false;
+                            }
+                        )
                     );
-                });
+            });
         })
         .catch(() => false);
 }
 
+function syncPasskeyContentScripts(options) {
+    const run = passkeyScriptSyncQueue.then(() => _doSyncPasskeyContentScripts(options));
+    passkeyScriptSyncQueue = run;
+    return run;
+}
+
 function handlePasskeyStorageChange(changes, areaName) {
     if (areaName === 'sync' && 'usepasskeys' in changes) {
-        return syncPasskeyContentScripts();
+        return syncPasskeyContentScripts({ notifyUnsupported: Boolean(changes.usepasskeys.newValue) });
     }
     return Promise.resolve(false);
+}
+
+function _handlePasskeyInstalled() {
+    return syncPasskeyContentScripts({ force: true });
+}
+
+function _handlePasskeyStartup() {
+    return syncPasskeyContentScripts();
 }
 
 function initPasskeyBackground() {
@@ -450,10 +499,10 @@ function initPasskeyBackground() {
     browser.storage.onChanged.addListener(handlePasskeyStorageChange);
 
     if (browser.runtime.onInstalled) {
-        browser.runtime.onInstalled.addListener(syncPasskeyContentScripts);
+        browser.runtime.onInstalled.addListener(_handlePasskeyInstalled);
     }
     if (browser.runtime.onStartup) {
-        browser.runtime.onStartup.addListener(syncPasskeyContentScripts);
+        browser.runtime.onStartup.addListener(_handlePasskeyStartup);
     }
 
     return syncPasskeyContentScripts();
@@ -476,6 +525,7 @@ try {
         _resetState: () => {
             activePasskeySession = null;
             passkeyNativeVersionOK = false;
+            passkeyScriptSyncQueue = Promise.resolve();
         },
     };
 } catch (_) {}
