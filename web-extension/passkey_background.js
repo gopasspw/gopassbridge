@@ -428,12 +428,8 @@ function _hasRegisteredPasskeyScripts() {
 
 function _doSyncPasskeyContentScripts(options) {
     const force = Boolean(options?.force);
-    const notifyUnsupported = Boolean(options?.notifyUnsupported);
 
     if (!browser.scripting?.registerContentScripts) {
-        if (notifyUnsupported) {
-            showNotificationOnSetting(browser.i18n.getMessage('passkeyUnsupportedBrowserMessage'));
-        }
         return Promise.resolve(false);
     }
 
@@ -459,11 +455,6 @@ function _doSyncPasskeyContentScripts(options) {
                             () => true,
                             (err) => {
                                 console.warn('Failed to register passkey content scripts:', err);
-                                if (notifyUnsupported) {
-                                    showNotificationOnSetting(
-                                        browser.i18n.getMessage('passkeyUnsupportedBrowserMessage')
-                                    );
-                                }
                                 return false;
                             }
                         )
@@ -481,7 +472,7 @@ function syncPasskeyContentScripts(options) {
 
 function handlePasskeyStorageChange(changes, areaName) {
     if (areaName === 'sync' && 'usepasskeys' in changes) {
-        return syncPasskeyContentScripts({ notifyUnsupported: Boolean(changes.usepasskeys.newValue) });
+        return syncPasskeyContentScripts();
     }
     return Promise.resolve(false);
 }

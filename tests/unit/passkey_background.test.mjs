@@ -237,31 +237,17 @@ describe('passkey_background', () => {
         test('handles unsupported scripting API, registration failure, and storage failure gracefully', async () => {
             const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-            // Background startup failure logs warning without spamming user notification
             browser.scripting.registerContentScripts.mockRejectedValueOnce(new Error('world MAIN not supported'));
             await expect(pb.syncPasskeyContentScripts()).resolves.toBe(false);
             expect(warnSpy).toHaveBeenCalled();
             expect(showNotificationOnSettingMock).not.toHaveBeenCalled();
 
-            // Explicit user toggle notifies user on registration failure
-            browser.scripting.registerContentScripts.mockRejectedValueOnce(new Error('world MAIN not supported'));
-            await expect(pb.syncPasskeyContentScripts({ notifyUnsupported: true })).resolves.toBe(false);
-            expect(showNotificationOnSettingMock).toHaveBeenCalledWith(
-                '__translated_passkeyUnsupportedBrowserMessage__'
-            );
-
             getSettingsMock.mockRejectedValueOnce(new Error('storage broken'));
             await expect(pb.syncPasskeyContentScripts()).resolves.toBe(false);
 
-            showNotificationOnSettingMock.mockClear();
             delete browser.scripting;
             await expect(pb.syncPasskeyContentScripts()).resolves.toBe(false);
             expect(showNotificationOnSettingMock).not.toHaveBeenCalled();
-
-            await expect(pb.syncPasskeyContentScripts({ notifyUnsupported: true })).resolves.toBe(false);
-            expect(showNotificationOnSettingMock).toHaveBeenCalledWith(
-                '__translated_passkeyUnsupportedBrowserMessage__'
-            );
         });
 
         test('re-syncs on sync storage change for usepasskeys only', async () => {

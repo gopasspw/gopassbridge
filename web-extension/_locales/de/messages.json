@@ -168,10 +168,6 @@
     "message": "Abbrechen",
     "description": "Button to cancel passkey selection"
   },
-  "passkeyUnsupportedBrowserMessage": {
-    "message": "Passkey-Unterstützung benötigt Firefox 128+ oder Chrome 105+ mit dynamischer Scripting-API.",
-    "description": "Notification shown when enabling passkeys on an unsupported browser version"
-  },
   "optionsDefaultFolderLabel": {
     "message": "Standardordner für neue Logins",
     "description": "label of default folder"
