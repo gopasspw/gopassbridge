@@ -12,6 +12,7 @@ let makeAbsoluteMock;
 let getPopupUrlMock;
 let initPasskeyBackgroundMock;
 let handlePasskeyPickerMessageMock;
+let syncPasskeyContentScriptsMock;
 let background;
 
 describe('background', () => {
@@ -45,6 +46,9 @@ describe('background', () => {
 
         handlePasskeyPickerMessageMock = vi.fn().mockResolvedValue({ ok: true });
         vi.stubGlobal('handlePasskeyPickerMessage', handlePasskeyPickerMessageMock);
+
+        syncPasskeyContentScriptsMock = vi.fn().mockResolvedValue(true);
+        vi.stubGlobal('syncPasskeyContentScripts', syncPasskeyContentScriptsMock);
 
         background = await import('gopassbridge/web-extension/background.js');
     });
@@ -115,6 +119,36 @@ describe('background', () => {
                 { type: 'PASSKEY_PICKER_RESULT', requestId: 'abc', action: 'cancel' },
                 sender
             );
+        });
+
+        test('routes SYNC_PASSKEY_SCRIPTS from options views and rejects untrusted tabs', async () => {
+            await expect(background.processMessageAndCatch({ type: 'SYNC_PASSKEY_SCRIPTS' }, {})).resolves.toBe(true);
+            await expect(
+                background.processMessageAndCatch(
+                    { type: 'SYNC_PASSKEY_SCRIPTS' },
+                    { tab: { id: 1 }, url: 'chrome-extension://mock-id/options.html' }
+                )
+            ).resolves.toBe(true);
+            await expect(
+                background.processMessageAndCatch(
+                    { type: 'SYNC_PASSKEY_SCRIPTS' },
+                    { tab: { id: 1 }, url: 'chrome-extension://mock-id/options.html?foo=1' }
+                )
+            ).resolves.toBe(true);
+            await expect(
+                background.processMessageAndCatch(
+                    { type: 'SYNC_PASSKEY_SCRIPTS' },
+                    { tab: { id: 1 }, url: 'chrome-extension://mock-id/options.html#passkeys' }
+                )
+            ).resolves.toBe(true);
+            expect(syncPasskeyContentScriptsMock).toHaveBeenCalledTimes(4);
+
+            await expect(
+                background.processMessageAndCatch(
+                    { type: 'SYNC_PASSKEY_SCRIPTS' },
+                    { tab: { id: 2 }, url: 'https://evil.example/' }
+                )
+            ).rejects.toThrow('Background script received unexpected message');
         });
 
         test('raises on unknown message types', async () => {

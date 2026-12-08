@@ -152,6 +152,10 @@
     "message": "Passkeys (WebAuthn) aus Gopass verwenden (benötigt gopass-jsonapi 1.17.6+)",
     "description": "label of use passkeys checkbox"
   },
+  "optionsUsePasskeysUnsupportedTitle": {
+    "message": "Benötigt Firefox 128+ oder Chrome 105+ mit dynamischer Scripting-API",
+    "description": "Tooltip shown on the disabled passkeys option in unsupported browsers"
+  },
   "passkeyPickerTitle": {
     "message": "Passkey auswählen",
     "description": "Title of the passkey picker popup window"

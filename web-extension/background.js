@@ -62,8 +62,22 @@ function _openEntry(entry) {
         .then((tab) => _processLoginTabMessage(entry, tab));
 }
 
+function _isOptionsSender(sender) {
+    const optionsUrl = browser.runtime.getURL('options.html');
+    return Boolean(
+        sender?.url &&
+            (sender.url === optionsUrl ||
+                sender.url.startsWith(`${optionsUrl}?`) ||
+                sender.url.startsWith(`${optionsUrl}#`))
+    );
+}
+
 function _processMessage(message, sender, _) {
     console.log('Processing message', message.type, sender);
+
+    if (message.type === 'SYNC_PASSKEY_SCRIPTS' && (!sender.tab || _isOptionsSender(sender))) {
+        return syncPasskeyContentScripts();
+    }
 
     if (sender.tab) {
         return _processTabMessage(message, sender);
