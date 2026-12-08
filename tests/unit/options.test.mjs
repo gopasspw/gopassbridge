@@ -57,6 +57,71 @@ describe('Init', () => {
         await options.init();
         expect(document.getElementById('defaultfolder').value).toBe('Folder');
     });
+
+    test('Disables passkey toggle with tooltip when scripting API is unavailable', async () => {
+        global.getSettings.mockResolvedValue({ usepasskeys: true, defaultfolder: 'Muh' });
+        delete browser.scripting;
+
+        await options.init();
+        const checkbox = document.getElementById('usepasskeys');
+        const label = checkbox.closest('label');
+        expect(checkbox.disabled).toBe(true);
+        expect(checkbox.checked).toBe(false);
+        expect(label.title).toBe('__translated_optionsUsePasskeysUnsupportedTitle__');
+        expect(label.classList.contains('disabled')).toBe(true);
+    });
+
+    test('Handles missing passkeys checkbox or wrapper label safely when unsupported', async () => {
+        delete browser.scripting;
+
+        const checkbox = document.getElementById('usepasskeys');
+        const label = checkbox.closest('label');
+        label.replaceWith(checkbox);
+        await options.init();
+        expect(checkbox.disabled).toBe(true);
+
+        checkbox.remove();
+        await options.init();
+    });
+
+    test('Verifies passkey scripting support when enabling usepasskeys toggle', async () => {
+        browser.runtime.sendMessage.mockResolvedValueOnce(true);
+        await options.init();
+
+        const checkbox = document.getElementById('usepasskeys');
+        checkbox.click();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(browser.storage.sync.set).toHaveBeenCalledWith({ usepasskeys: true });
+        expect(browser.runtime.sendMessage).toHaveBeenCalledWith({ type: 'SYNC_PASSKEY_SCRIPTS' });
+        expect(checkbox.disabled).toBe(false);
+        expect(checkbox.checked).toBe(true);
+
+        // Unchecking saves directly without sending SYNC_PASSKEY_SCRIPTS
+        browser.runtime.sendMessage.mockClear();
+        checkbox.click();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(browser.storage.sync.set).toHaveBeenLastCalledWith({ usepasskeys: false });
+        expect(browser.runtime.sendMessage).not.toHaveBeenCalled();
+
+        // Re-enabling on a browser that rejects world: MAIN disables checkbox and reverts setting
+        browser.runtime.sendMessage.mockResolvedValueOnce(false);
+        checkbox.click();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(checkbox.disabled).toBe(true);
+        expect(checkbox.checked).toBe(false);
+        expect(checkbox.closest('label').title).toBe('__translated_optionsUsePasskeysUnsupportedTitle__');
+        expect(checkbox.closest('label').classList.contains('disabled')).toBe(true);
+        expect(browser.storage.sync.set).toHaveBeenLastCalledWith({ usepasskeys: false });
+    });
+
+    test('Logs errors if passkey support check fails', async () => {
+        browser.runtime.sendMessage.mockRejectedValueOnce(new Error('disconnected'));
+        await options.init();
+        document.getElementById('usepasskeys').click();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(logErrorMock).toHaveBeenCalledWith(expect.any(Error));
+    });
 });
 
 describe('onTextInputChange', () => {

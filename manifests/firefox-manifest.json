@@ -44,6 +44,7 @@
       "vendor/browser-polyfill.js",
       "generic.js",
       "i18n.js",
+      "passkey_background.js",
       "background.js"
     ]
   },
@@ -80,6 +81,7 @@
     "storage",
     "nativeMessaging",
     "notifications",
+    "scripting",
     "webRequest",
     "webRequestBlocking"
   ]

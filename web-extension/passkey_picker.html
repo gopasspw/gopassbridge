@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>gopass bridge</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <div class="container">
+      <div id="passkey_header">
+        __MSG_passkeyPickerDescription__
+        <br>
+        <span id="passkey_origin"></span>
+      </div>
+      <div id="passkey_list" class="results"></div>
+      <div class="passkey-actions">
+        <button type="button" id="passkey_fallback">__MSG_passkeyPickerFallbackButton__</button>
+        <button type="button" id="passkey_cancel">__MSG_passkeyPickerCancelButton__</button>
+      </div>
+    </div>
+    <script src="vendor/browser-polyfill.js"></script>
+    <script src="i18n.js"></script>
+    <script src="passkey_picker.js"></script>
+  </body>
+</html>

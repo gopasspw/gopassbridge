@@ -10,10 +10,29 @@ beforeEach(() => {
                 addListener: vi.fn(),
                 removeListener: vi.fn(),
             },
+            onConnect: {
+                addListener: vi.fn(),
+                removeListener: vi.fn(),
+            },
+            onInstalled: {
+                addListener: vi.fn(),
+                removeListener: vi.fn(),
+            },
+            onStartup: {
+                addListener: vi.fn(),
+                removeListener: vi.fn(),
+            },
+            connect: vi.fn(),
+            connectNative: vi.fn(),
             sendMessage: vi.fn().mockResolvedValue({}),
             sendNativeMessage: vi.fn(),
             getManifest: vi.fn(() => ({ version: '1.0.0' })),
             getURL: vi.fn((path) => `chrome-extension://mock-id/${path}`),
+        },
+        scripting: {
+            getRegisteredContentScripts: vi.fn().mockResolvedValue([]),
+            registerContentScripts: vi.fn().mockResolvedValue(undefined),
+            unregisterContentScripts: vi.fn().mockResolvedValue(undefined),
         },
         tabs: {
             query: vi.fn(),
