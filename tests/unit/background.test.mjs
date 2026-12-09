@@ -133,7 +133,7 @@ describe('background', () => {
                 });
                 await openTabMessage();
                 expect(browser.tabs.sendMessage.mock.calls).toEqual([
-                    [42, { login: 'username', password: 'somepass', type: 'FILL_LOGIN_FIELDS' }],
+                    [42, { login: 'username', password: 'somepass', fields: {}, type: 'FILL_LOGIN_FIELDS' }],
                 ]);
             });
 
@@ -156,7 +156,7 @@ describe('background', () => {
                 await promise;
 
                 expect(browser.tabs.sendMessage.mock.calls).toEqual([
-                    [42, { login: 'username', password: 'somepass', type: 'FILL_LOGIN_FIELDS' }],
+                    [42, { login: 'username', password: 'somepass', fields: {}, type: 'FILL_LOGIN_FIELDS' }],
                 ]);
             });
 
@@ -213,7 +213,7 @@ describe('background', () => {
             test('sends browser tab fill login field message', async () => {
                 await loginTabMessage();
                 expect(browser.tabs.sendMessage.mock.calls).toEqual([
-                    [42, { login: undefined, password: 'waldfee', type: 'FILL_LOGIN_FIELDS' }],
+                    [42, { login: undefined, password: 'waldfee', fields: {}, type: 'FILL_LOGIN_FIELDS' }],
                 ]);
             });
 
@@ -225,6 +225,70 @@ describe('background', () => {
                 await executeOnSettingMock.mock.calls[0][1]();
                 expect(browser.tabs.sendMessage.mock.calls.length).toEqual(2);
                 expect(browser.tabs.sendMessage.mock.calls[1]).toEqual([42, { type: 'TRY_LOGIN' }]);
+            });
+
+            test('sends extra entry keys as fields, without login, password, url or totp keys', async () => {
+                sendNativeAppMessageMock.mockImplementation((message) =>
+                    Promise.resolve(
+                        message.type === 'getData'
+                            ? {
+                                  username: 'antavo',
+                                  url: 'https://url.test/login',
+                                  totp: 'otpauth://totp/x',
+                                  account: 'myaccount',
+                                  mail: 'me@example.com',
+                                  empty: '',
+                              }
+                            : { username: 'antavo', password: 'waldfee' }
+                    )
+                );
+                await loginTabMessage();
+                expect(sendNativeAppMessageMock.mock.calls).toEqual([
+                    [{ type: 'getLogin', entry: 'some/entry' }],
+                    [{ type: 'getData', entry: 'some/entry' }],
+                ]);
+                expect(browser.tabs.sendMessage.mock.calls[0]).toEqual([
+                    42,
+                    {
+                        login: 'antavo',
+                        password: 'waldfee',
+                        fields: { account: 'myaccount', mail: 'me@example.com' },
+                        type: 'FILL_LOGIN_FIELDS',
+                    },
+                ]);
+            });
+
+            test('still fills the login if reading the entry data fails', async () => {
+                sendNativeAppMessageMock.mockImplementation((message) =>
+                    message.type === 'getData'
+                        ? Promise.reject(new Error('getData failed'))
+                        : Promise.resolve({ username: 'antavo', password: 'waldfee' })
+                );
+                await loginTabMessage();
+                expect(browser.tabs.sendMessage.mock.calls[0]).toEqual([
+                    42,
+                    { login: 'antavo', password: 'waldfee', fields: {}, type: 'FILL_LOGIN_FIELDS' },
+                ]);
+            });
+
+            test('fills only fields if username is the domain fallback but entry has fields', async () => {
+                sendNativeAppMessageMock.mockImplementation((message) =>
+                    Promise.resolve(
+                        message.type === 'getData'
+                            ? { account: 'myaccount' }
+                            : { username: 'url.test', password: 'waldfee' }
+                    )
+                );
+                await loginTabMessage();
+                expect(browser.tabs.sendMessage.mock.calls[0]).toEqual([
+                    42,
+                    {
+                        login: undefined,
+                        password: 'waldfee',
+                        fields: { account: 'myaccount' },
+                        type: 'FILL_LOGIN_FIELDS',
+                    },
+                ]);
             });
         });
     });

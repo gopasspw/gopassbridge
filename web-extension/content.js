@@ -9,6 +9,7 @@ const inputEventNames = ['click', 'focus', 'keypress', 'keydown', 'keyup', 'inpu
         'user',
         'login',
         'email',
+        'mail',
         'login_field',
         'login-form-username',
     ],
@@ -37,7 +38,9 @@ const exactLoginInputIdString = loginInputIds.map(exactMatch.bind(null, 'id')).j
         partialLoginInputNameString,
         loginInputTypesString,
     ],
-    allLoginInputStringsJoined = allLoginInputStrings.join(',');
+    allLoginInputStringsJoined = allLoginInputStrings.join(','),
+    namedLoginInputStringsJoined = allLoginInputStrings.filter((s) => s !== loginInputTypesString).join(','),
+    notFillableInputTypes = ['password', 'hidden', 'submit', 'button', 'reset', 'image', 'checkbox', 'radio', 'file'];
 
 function isVisible(element) {
     const elementStyle = window.getComputedStyle(element);
@@ -149,7 +152,12 @@ function _determineFieldsFromFocusedInput(focusedInput) {
             selectFirstVisibleFormElement(focusedInput.form, 'input[type=password]', focusedInput.tabIndex) ||
             selectFirstVisibleFormElement(focusedInput.form, 'input[type=password]');
         if (passwordInput) {
-            loginInput = focusedInput;
+            // Prefer a field named like a login over a focused generic text field (e.g. "account").
+            const namedInput = getLoginInputFromPasswordInputForm(passwordInput.form);
+            loginInput =
+                !focusedInput.matches(namedLoginInputStringsJoined) && namedInput?.matches(namedLoginInputStringsJoined)
+                    ? namedInput
+                    : focusedInput;
         }
     }
     return { passwordInput, loginInput };
@@ -208,9 +216,28 @@ function markLoginFields() {
     }
 }
 
-function updateInputFields(login, password) {
+function fillFieldsByName(form, fields) {
+    const filled = new Set();
+    for (const [key, value] of Object.entries(fields)) {
+        const name = key.toLowerCase();
+        const input = selectVisibleElements('input').find(
+            (element) =>
+                element.form === form &&
+                !notFillableInputTypes.includes(element.type) &&
+                (element.name.toLowerCase() === name || element.id.toLowerCase() === name)
+        );
+        if (input && updateElement(input, value)) {
+            filled.add(input);
+        }
+    }
+    return filled;
+}
+
+function updateInputFields(login, password, fields = {}) {
     const inputs = getInputFields();
-    if (inputs.login) {
+    // Entry keys like `account: myaccount` fill the login form input with that name or id.
+    const filled = inputs.password?.form ? fillFieldsByName(inputs.password.form, fields) : new Set();
+    if (inputs.login && login && !filled.has(inputs.login)) {
         updateElement(inputs.login, login);
     }
     if (inputs.password) {
@@ -240,7 +267,7 @@ function processMessage(message) {
             markLoginFields();
             break;
         case 'FILL_LOGIN_FIELDS':
-            updateInputFields(message.login, message.password);
+            updateInputFields(message.login, message.password, message.fields);
             break;
         case 'TRY_LOGIN':
             tryLogIn();
