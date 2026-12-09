@@ -8,22 +8,47 @@ function _processLoginTabMessage(entry, tab) {
             throw new Error(response.error);
         }
 
-        if (response.username === urlDomain(tab.url)) {
-            throw new Error(i18n.getMessage('couldNotDetermineUsernameMessage'));
-        }
+        return _getEntryFields(entry).then((fields) => {
+            let login = response.username;
+            if (login === urlDomain(tab.url)) {
+                // gopass fell back to the entry name: no username stored. Fine if other keys fill the form.
+                if (!Object.keys(fields).length) {
+                    throw new Error(i18n.getMessage('couldNotDetermineUsernameMessage'));
+                }
+                login = undefined;
+            }
 
-        return browser.tabs
-            .sendMessage(tab.id, {
-                type: 'FILL_LOGIN_FIELDS',
-                login: response.username,
-                password: response.password,
-            })
-            .then(() => {
-                return executeOnSetting('submitafterfill', () => {
-                    return browser.tabs.sendMessage(tab.id, { type: 'TRY_LOGIN' });
+            return browser.tabs
+                .sendMessage(tab.id, {
+                    type: 'FILL_LOGIN_FIELDS',
+                    login,
+                    password: response.password,
+                    fields,
+                })
+                .then(() => {
+                    return executeOnSetting('submitafterfill', () => {
+                        return browser.tabs.sendMessage(tab.id, { type: 'TRY_LOGIN' });
+                    });
                 });
-            });
+        });
     });
+}
+
+const notFillableEntryKeys = ['password', 'url', 'username', 'user', 'login', 'totp', 'otpauth'];
+
+/** Extra entry keys (e.g. `account: myaccount`) to fill into the login form inputs with the same name or id. */
+function _getEntryFields(entry) {
+    return sendNativeAppMessage({ type: 'getData', entry })
+        .then((data) => {
+            const fields = {};
+            for (const [key, value] of Object.entries(data || {})) {
+                if (typeof value === 'string' && value.length && !notFillableEntryKeys.includes(key.toLowerCase())) {
+                    fields[key] = value;
+                }
+            }
+            return fields;
+        })
+        .catch(() => ({}));
 }
 
 function _waitForTabLoaded(tab) {

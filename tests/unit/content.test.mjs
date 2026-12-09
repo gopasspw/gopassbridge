@@ -240,6 +240,92 @@ describe('content', () => {
         });
     });
 
+    describe('on login form with an extra account field before the e-mail field', () => {
+        beforeEach(() => {
+            document.body.innerHTML = `
+            <html><body><form method='post'>
+                <input type='hidden' name='_csrf' value='token'>
+                <input type='text' name='account' placeholder='Account' class='test-account' autofocus>
+                <input type='text' name='mail' placeholder='E-mail address' class='test-login'>
+                <input type='password' name='password' class='test-password'>
+                <input type='checkbox' name='remember_me' value='1'>
+                <button type='submit'>Login</button>
+            </form></body></html>`;
+        });
+
+        test('selects the e-mail field without focus', () => {
+            document.activeElement.blur();
+            content.processMessage({ type: 'MARK_LOGIN_FIELDS' });
+            expectLoginAndPassword();
+            expectClassHasNoBorder('test-account');
+        });
+
+        test('selects the e-mail field when the generic account field is focused', () => {
+            document.getElementsByClassName('test-account')[0].focus();
+            content.processMessage({ type: 'MARK_LOGIN_FIELDS' });
+            expectLoginAndPassword();
+            expectClassHasNoBorder('test-account');
+        });
+
+        test('fills the e-mail field and leaves the account field alone', () => {
+            const account = document.getElementsByClassName('test-account')[0];
+            account.value = 'my-workspace';
+            account.focus();
+            content.processMessage({ type: 'FILL_LOGIN_FIELDS', login: 'me@example.com', password: 'secret' });
+            expectLoginAndPasswordHaveValues('me@example.com', 'secret');
+            expectClassHasValue('test-account', 'my-workspace');
+        });
+
+        test('fills entry keys into the inputs with the same name', () => {
+            document.getElementsByClassName('test-account')[0].focus();
+            content.processMessage({
+                type: 'FILL_LOGIN_FIELDS',
+                login: undefined,
+                password: 'secret',
+                fields: { account: 'myaccount', mail: 'me@example.com' },
+            });
+            expectLoginAndPasswordHaveValues('me@example.com', 'secret');
+            expectClassHasValue('test-account', 'myaccount');
+        });
+
+        test('does not overwrite a login field filled from an entry key with the username', () => {
+            content.processMessage({
+                type: 'FILL_LOGIN_FIELDS',
+                login: 'someuser',
+                password: 'secret',
+                fields: { mail: 'me@example.com' },
+            });
+            expectLoginAndPasswordHaveValues('me@example.com', 'secret');
+            expectClassHasValue('test-account', '');
+        });
+
+        test('ignores entry keys without a matching input and fills the username as before', () => {
+            content.processMessage({
+                type: 'FILL_LOGIN_FIELDS',
+                login: 'me@example.com',
+                password: 'secret',
+                fields: { comment: 'nothing to fill', email: 'other@example.com' },
+            });
+            expectLoginAndPasswordHaveValues('me@example.com', 'secret');
+            expectClassHasValue('test-account', '');
+        });
+
+        test('does not fill inputs with a matching name outside the login form', () => {
+            document.body.insertAdjacentHTML(
+                'beforeend',
+                "<form><input type='text' name='account' class='test-other-account'></form>"
+            );
+            content.processMessage({
+                type: 'FILL_LOGIN_FIELDS',
+                login: 'me@example.com',
+                password: 'secret',
+                fields: { account: 'myaccount' },
+            });
+            expectClassHasValue('test-account', 'myaccount');
+            expectClassHasValue('test-other-account', '');
+        });
+    });
+
     describe('on sample login form with inputs in iframe', () => {
         beforeEach(() => {
             document.body.innerHTML =
