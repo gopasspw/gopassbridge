@@ -236,18 +236,24 @@ describe('search method', () => {
                 sendNativeAppMessage.mockResolvedValueOnce(['some/entry']);
                 await search.searchHost('mih');
                 sendNativeAppMessage.mockClear();
-                const messagePromise = Promise.resolve({ status: 'ok' });
-                sendNativeAppMessage.mockImplementation(() => messagePromise);
+                const copy = Promise.withResolvers();
+                browser.runtime.sendMessage.mockReturnValueOnce(copy.promise);
 
                 createButtonWithCallback.mock.calls[2][1]({
                     target: { innerText: 'text' },
                 });
 
-                expect(sendNativeAppMessage.mock.calls).toEqual([[{ type: 'copyToClipboard', entry: 'text' }]]);
+                expect(browser.runtime.sendMessage.mock.calls).toEqual([[{ type: 'COPY_ENTRY', entry: 'text' }]]);
+                expect(sendNativeAppMessage).not.toHaveBeenCalled();
+                expect(document.querySelector('.copied')).toBeNull();
 
-                await messagePromise;
-                vi.runAllTimers();
-                expect(window.close.mock.calls.length).toBe(1);
+                copy.resolve({ status: 'ok' });
+                await copy.promise;
+                expect(document.querySelector('.copied').textContent).toBe('__translated_copiedToClipboardMessage__');
+                vi.advanceTimersByTime(999);
+                expect(window.close).not.toHaveBeenCalled();
+                vi.advanceTimersByTime(1);
+                expect(window.close).toHaveBeenCalledTimes(1);
             });
 
             test("'Details' tries to show details", async () => {
@@ -429,11 +435,12 @@ describe('search method', () => {
 
             test('on keypress SHIFT-ENTER with one result triggers copy to clipboard', async () => {
                 const messagePromise = Promise.resolve({ status: 'ok' });
-                sendNativeAppMessage.mockReturnValue(messagePromise);
+                browser.runtime.sendMessage.mockReturnValueOnce(messagePromise);
 
                 addDummySearchResult();
                 const event = simulateKeyPress({ keyCode: 13, shiftKey: true });
-                expect(sendNativeAppMessage.mock.calls).toEqual([[{ entry: 'some text', type: 'copyToClipboard' }]]);
+                expect(browser.runtime.sendMessage.mock.calls).toEqual([[{ entry: 'some text', type: 'COPY_ENTRY' }]]);
+                expect(sendNativeAppMessage).not.toHaveBeenCalled();
                 expect(event.preventDefault.mock.calls.length).toBe(1);
 
                 await messagePromise;
@@ -443,17 +450,30 @@ describe('search method', () => {
 
             test('on keypress SHIFT-ENTER with error shows status', async () => {
                 const messagePromise = Promise.resolve({ error: 'Broken!' });
-                sendNativeAppMessage.mockReturnValue(messagePromise);
+                browser.runtime.sendMessage.mockReturnValueOnce(messagePromise);
 
                 addDummySearchResult();
                 const event = simulateKeyPress({ keyCode: 13, shiftKey: true });
-                expect(sendNativeAppMessage.mock.calls).toEqual([[{ entry: 'some text', type: 'copyToClipboard' }]]);
+                expect(browser.runtime.sendMessage.mock.calls).toEqual([[{ entry: 'some text', type: 'COPY_ENTRY' }]]);
+                expect(sendNativeAppMessage).not.toHaveBeenCalled();
                 expect(event.preventDefault.mock.calls.length).toBe(1);
 
                 await messagePromise;
                 expect(setStatusText.mock.calls).toEqual([['Broken!']]);
+                expect(document.querySelector('.copied')).toBeNull();
                 vi.runAllTimers();
                 expect(window.close.mock.calls.length).toBe(0);
+            });
+
+            test('on keypress SHIFT-ENTER shows a messaging failure without closing', async () => {
+                browser.runtime.sendMessage.mockRejectedValueOnce(new Error('Connection failed'));
+                addDummySearchResult();
+                simulateKeyPress({ keyCode: 13, shiftKey: true });
+
+                await vi.runAllTimersAsync();
+                expect(setStatusText).toHaveBeenCalledWith('Connection failed');
+                expect(document.querySelector('.copied')).toBeNull();
+                expect(window.close).not.toHaveBeenCalled();
             });
         });
 
@@ -500,8 +520,8 @@ describe('search method', () => {
                 altKey: false,
                 shiftKey: true,
                 ctrlKey: false,
-                expectedTriggerType: 'native-message',
-                expectedMessage: { type: 'copyToClipboard', entry: 'value' },
+                expectedTriggerType: 'browser-message',
+                expectedMessage: { type: 'COPY_ENTRY', entry: 'value' },
             },
             {
                 comment: 'Ctrl key (Open)',
@@ -519,7 +539,8 @@ describe('search method', () => {
                     expect(sendNativeAppMessage).toHaveBeenCalledWith(expectedMessage);
                     break;
                 case 'browser-message':
-                    expect(browser.runtime.sendMessage).toHaveBeenCalledWith(expectedMessage);
+                    expect(browser.runtime.sendMessage.mock.calls).toEqual([[expectedMessage]]);
+                    expect(sendNativeAppMessage).not.toHaveBeenCalled();
                     break;
                 default:
                     throw new Error('Unknown trigger type');
