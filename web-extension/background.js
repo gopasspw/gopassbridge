@@ -2,6 +2,15 @@
 
 let currentAuthRequest = null;
 
+function _processCopyEntryMessage(message, sender) {
+    // The popup can also run in a tab or an HTTP auth window. Only trust its document URL.
+    if (sender.url?.split('?', 1)[0] !== getPopupUrl()) {
+        throw new Error('COPY_ENTRY is only allowed from the extension popup.');
+    }
+    // Keep the native request alive when pinentry takes focus and the popup closes.
+    return sendNativeAppMessage({ type: 'copyToClipboard', entry: message.entry });
+}
+
 function _processLoginTabMessage(entry, tab) {
     return sendNativeAppMessage({ type: 'getLogin', entry: entry }).then((response) => {
         if (response.error) {
@@ -65,39 +74,20 @@ function _openEntry(entry) {
 function _processMessage(message, sender, _) {
     console.log('Processing message', message.type, sender);
 
-    if (sender.tab) {
-        return _processTabMessage(message, sender.url);
-    } else {
-        return _processExtensionMessage(message);
-    }
-}
-
-function _processTabMessage(message, senderUrl) {
-    const { entry } = message;
-
     switch (message.type) {
+        case 'COPY_ENTRY':
+            return _processCopyEntryMessage(message, sender);
         case 'LOGIN_TAB':
-            return _tryToResolveCurrentAuthRequest(entry, senderUrl);
-        default:
-            throw new Error(
-                `Background script received unexpected message ${JSON.stringify(
-                    message
-                )} from content script or popup window.`
-            );
-    }
-}
-
-function _processExtensionMessage(message) {
-    const { entry, tab } = message;
-    switch (message.type) {
-        case 'LOGIN_TAB':
-            return _processLoginTabMessage(entry, tab);
+            return sender.tab
+                ? _tryToResolveCurrentAuthRequest(message.entry, sender.url)
+                : _processLoginTabMessage(message.entry, message.tab);
         case 'OPEN_TAB':
-            return _openEntry(entry);
-
-        default:
-            throw new Error(`Background script received unexpected message ${JSON.stringify(message)} from extension`);
+            if (sender.tab) break;
+            return _openEntry(message.entry);
     }
+
+    const source = sender.tab ? 'content script or popup window.' : 'extension';
+    throw new Error(`Background script received unexpected message ${JSON.stringify(message)} from ${source}`);
 }
 
 function _showNotificationIfNoPopup(message) {

@@ -107,6 +107,63 @@ describe('background', () => {
             }
         });
 
+        describe('message COPY_ENTRY', () => {
+            const popupUrl = 'moz-extension://mock-id/gopassbridge.html';
+            const message = { type: 'COPY_ENTRY', entry: 'some/entry' };
+            const tab = { id: 42 };
+
+            beforeEach(() => {
+                getPopupUrlMock.mockReturnValue(popupUrl);
+            });
+
+            test.each([
+                { url: popupUrl },
+                { url: popupUrl, tab },
+                { url: `${popupUrl}?authUrl=https%3A%2F%2Fhost.test`, tab },
+            ])('waits for native copy from popup %o', async (sender) => {
+                const nativeCopy = Promise.withResolvers();
+                sendNativeAppMessageMock.mockReturnValueOnce(nativeCopy.promise);
+                const onResponse = vi.fn();
+                const result = background.processMessageAndCatch(message, sender);
+                result.then(onResponse);
+
+                expect(sendNativeAppMessageMock.mock.calls).toEqual([
+                    [{ type: 'copyToClipboard', entry: message.entry }],
+                ]);
+                await vi.advanceTimersByTimeAsync(0);
+                expect(onResponse).not.toHaveBeenCalled();
+
+                nativeCopy.resolve({ status: 'ok' });
+                await expect(result).resolves.toEqual({ status: 'ok' });
+            });
+
+            test.each([
+                { url: 'https://host.test/gopassbridge.html', tab },
+                { url: 'moz-extension://other-id/gopassbridge.html' },
+                { url: `${popupUrl}.other`, tab },
+                {},
+            ])('rejects non-popup sender %o even with a spoofed message URL', async (sender) => {
+                await expect(background.processMessageAndCatch({ ...message, url: popupUrl }, sender)).rejects.toThrow(
+                    'COPY_ENTRY'
+                );
+                expect(sendNativeAppMessageMock).not.toHaveBeenCalled();
+            });
+
+            test('returns the native copy error to the popup', async () => {
+                sendNativeAppMessageMock.mockResolvedValueOnce({ error: 'Copy failed' });
+                await expect(background.processMessageAndCatch(message, { url: popupUrl })).resolves.toEqual({
+                    error: 'Copy failed',
+                });
+            });
+
+            test('rejects when native messaging fails', async () => {
+                sendNativeAppMessageMock.mockRejectedValueOnce(new Error('Connection failed'));
+                await expect(background.processMessageAndCatch(message, { url: popupUrl })).rejects.toThrow(
+                    'Connection failed'
+                );
+            });
+        });
+
         describe('message OPEN_TAB', () => {
             function openTabMessage() {
                 return background.processMessageAndCatch({ type: 'OPEN_TAB', entry: 'some/entry' }, {});
@@ -123,6 +180,15 @@ describe('background', () => {
                     addListener: vi.fn((callback) => callback(42, { status: 'complete' })),
                     removeListener: vi.fn(),
                 };
+            });
+
+            test('rejects OPEN_TAB from a tab before contacting the native host', async () => {
+                const message = { type: 'OPEN_TAB', entry: 'some/entry' };
+                const sender = { tab: { id: 42 }, url: getPopupUrl() };
+
+                await expect(background.processMessageAndCatch(message, sender)).rejects.toThrow('OPEN_TAB');
+                expect(sendNativeAppMessageMock).not.toHaveBeenCalled();
+                expect(openURLMock).not.toHaveBeenCalled();
             });
 
             test('opens tab and immediately loads credentials if tab is loaded', async () => {
@@ -212,6 +278,7 @@ describe('background', () => {
 
             test('sends browser tab fill login field message', async () => {
                 await loginTabMessage();
+                expect(sendNativeAppMessageMock.mock.calls).toEqual([[{ type: 'getLogin', entry: 'some/entry' }]]);
                 expect(browser.tabs.sendMessage.mock.calls).toEqual([
                     [42, { login: undefined, password: 'waldfee', type: 'FILL_LOGIN_FIELDS' }],
                 ]);

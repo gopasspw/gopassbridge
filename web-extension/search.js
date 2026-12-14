@@ -207,10 +207,9 @@ function _onEntryAction(event, element) {
 }
 
 function _onEntryCopy(element) {
-    sendNativeAppMessage({ type: 'copyToClipboard', entry: element.innerText }).then(
-        _onLoginCredentialsDoCopyClipboard,
-        logAndDisplayError
-    );
+    browser.runtime
+        .sendMessage({ type: 'COPY_ENTRY', entry: element.innerText })
+        .then(_onLoginCredentialsDoCopyClipboard, (error) => setStatusText(error.message));
 }
 
 function _onEntryOpen(element) {
