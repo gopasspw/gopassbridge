@@ -11,6 +11,20 @@ function initPasskeyPicker() {
 
     let submitted = false;
 
+    // An idle port alone doesn't keep a Chrome MV3 worker alive. Only send
+    // messages while the bounded picker session is active.
+    const keepAlive = setInterval(async () => {
+        const reply = await browser.runtime.sendMessage({ type: 'PASSKEY_PICKER_PING', requestId }).catch(() => null);
+        if (!reply?.ok) {
+            closePicker();
+        }
+    }, 20000);
+
+    function closePicker() {
+        clearInterval(keepAlive);
+        window.close();
+    }
+
     function submitResult(payload) {
         if (submitted) {
             return Promise.resolve();
@@ -19,9 +33,7 @@ function initPasskeyPicker() {
         return browser.runtime
             .sendMessage(Object.assign({ type: 'PASSKEY_PICKER_RESULT', requestId }, payload))
             .catch(() => {})
-            .then(() => {
-                window.close();
-            });
+            .then(closePicker);
     }
 
     const fallbackButton = document.getElementById('passkey_fallback');
@@ -44,14 +56,20 @@ function initPasskeyPicker() {
     return browser.runtime
         .sendMessage({ type: 'PASSKEY_PICKER_GET', requestId })
         .then((data) => {
-            if (!data || !Array.isArray(data.candidates) || data.candidates.length === 0) {
-                window.close();
+            if (!data || !Array.isArray(data.candidates)) {
+                closePicker();
                 return;
             }
 
+            document.getElementById('passkey_header').hidden = false;
             document.getElementById('passkey_origin').textContent = data.origin || '';
 
             const list = document.getElementById('passkey_list');
+            if (data.candidates.length === 0) {
+                list.textContent = browser.i18n.getMessage('passkeyPickerNoMatches');
+                fallbackButton.focus();
+                return;
+            }
             list.textContent = '';
 
             data.candidates.forEach((cand) => {
@@ -81,9 +99,7 @@ function initPasskeyPicker() {
 
             list.firstChild.focus();
         })
-        .catch(() => {
-            window.close();
-        });
+        .catch(closePicker);
 }
 
 window.addEventListener('load', initPasskeyPicker);

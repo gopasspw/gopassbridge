@@ -164,6 +164,14 @@
     "message": "Select a passkey to sign in to",
     "description": "Description in passkey picker popup, origin will be appended"
   },
+  "passkeyPickerLoading": {
+    "message": "Looking for passkeys in gopass…",
+    "description": "Shown while querying gopass for matching passkeys"
+  },
+  "passkeyPickerNoMatches": {
+    "message": "No matching passkeys are available in gopass.",
+    "description": "Shown when gopass has no usable passkeys"
+  },
   "passkeyPickerFallbackButton": {
     "message": "Use browser passkey",
     "description": "Button to fall back to the browser's built-in WebAuthn authenticator"

@@ -47,6 +47,8 @@ describe('passkey_background', () => {
         vi.stubGlobal('sendNativeAppMessage', sendNativeAppMessageMock);
         vi.stubGlobal('connectNativeApp', connectNativeAppMock);
         vi.stubGlobal('showNotificationOnSetting', showNotificationOnSettingMock);
+        browser.windows.create.mockResolvedValue({ id: 42 });
+        browser.windows.remove.mockResolvedValue(undefined);
         vi.stubGlobal('isVersionAtLeast', (resp, req) => {
             if (!resp) return false;
             const [maj, min, pat] = req;
@@ -75,7 +77,6 @@ describe('passkey_background', () => {
                 pb.extractTrustedOrigin({
                     tab: { id: 1 },
                     frameId: 0,
-                    origin: 'null',
                     url: 'http://app.localhost/login',
                 })
             ).toBe('http://app.localhost');
@@ -85,6 +86,11 @@ describe('passkey_background', () => {
             expect(pb.extractTrustedOrigin(null)).toBeNull();
             expect(pb.extractTrustedOrigin({ tab: { id: 1 }, frameId: 1, origin: 'https://example.com' })).toBeNull();
             expect(pb.extractTrustedOrigin({ tab: { id: 1 }, frameId: 0 })).toBeNull();
+            for (const origin of ['null', null, '']) {
+                expect(
+                    pb.extractTrustedOrigin({ tab: { id: 1 }, frameId: 0, origin, url: 'https://example.com/' })
+                ).toBeNull();
+            }
             expect(pb.extractTrustedOrigin({ tab: { id: 1 }, frameId: 0, url: 'not-a-url' })).toBeNull();
             expect(pb.extractTrustedOrigin({ tab: { id: 1 }, frameId: 0, origin: 'http://example.com' })).toBeNull();
             expect(pb.extractTrustedOrigin({ tab: { id: 1 }, frameId: 0, origin: 'http://127.0.0.1' })).toBeNull();
@@ -281,6 +287,30 @@ describe('passkey_background', () => {
     });
 
     describe('handlePasskeyConnect', () => {
+        function sendPickerMessage(type, payload = {}) {
+            const { url } = browser.windows.create.mock.lastCall[0];
+            const requestId = new URL(url).searchParams.get('requestId');
+            return pb.handlePasskeyPickerMessage({ type, requestId, ...payload }, { url });
+        }
+
+        test('malformed creation parameters cannot block the next request', async () => {
+            const invalid = createFakePort();
+            pb.handlePasskeyConnect(invalid);
+            invalid.emitMessage({ type: 'PASSKEY_CREATE', options: { pubKeyCredParams: [null] } });
+            expect(invalid.postMessage).toHaveBeenCalledWith({ action: 'reject', errorName: 'TypeError' });
+            expect(invalid.disconnect).toHaveBeenCalledOnce();
+            expect(getSettingsMock).not.toHaveBeenCalled();
+
+            const valid = createFakePort();
+            const native = createFakePort();
+            connectNativeAppMock.mockReturnValueOnce(native);
+            pb.handlePasskeyConnect(valid);
+            valid.emitMessage({ type: 'PASSKEY_CREATE', options: { challenge: 'AA' } });
+            await flushPromises();
+            expect(native.postMessage).toHaveBeenCalledOnce();
+            valid.emitDisconnect();
+        });
+
         test('ignores unrelated ports and rejects malformed, untrusted, disabled, old-version, and concurrent requests', async () => {
             const otherPort = createFakePort({ name: 'other' });
             pb.handlePasskeyConnect(otherPort);
@@ -397,7 +427,7 @@ describe('passkey_background', () => {
             expect(p4.disconnect).toHaveBeenCalled();
         });
 
-        test('completes single-candidate passkeyGet directly without opening picker', async () => {
+        test('waits for explicit selection even for a single match and accepts delayed selection', async () => {
             const queryNative = createFakePort();
             const getNative = createFakePort();
             connectNativeAppMock.mockReturnValueOnce(queryNative).mockReturnValueOnce(getNative);
@@ -418,7 +448,13 @@ describe('passkey_background', () => {
             });
             await flushPromises();
 
-            expect(browser.windows.create).not.toHaveBeenCalled();
+            expect(browser.windows.create).toHaveBeenCalledOnce();
+            await vi.advanceTimersByTimeAsync(40000);
+            expect(pagePort.postMessage).not.toHaveBeenCalled();
+            expect(getNative.postMessage).not.toHaveBeenCalled();
+            await expect(sendPickerMessage('PASSKEY_PICKER_PING')).resolves.toEqual({ ok: true });
+            await sendPickerMessage('PASSKEY_PICKER_RESULT', { action: 'select', credentialId: 'cred-1' });
+            await flushPromises();
             expect(getNative.postMessage).toHaveBeenCalledWith({
                 type: 'passkeyGet',
                 origin: 'https://login.example.com',
@@ -431,11 +467,11 @@ describe('passkey_background', () => {
             expect(pagePort.postMessage).toHaveBeenCalledWith({ action: 'resolve', credential: { id: 'cred-1' } });
         });
 
-        test('handles passkeyQuery fallback, empty list, and error_name', async () => {
+        test('keeps missing and unavailable accounts private until the user chooses the browser', async () => {
             for (const queryResp of [
                 { fallback: true, error_name: 'NotAllowedError' },
                 { credentials: [] },
-                { error_name: 'SecurityError', error: 'bad origin' },
+                { error: 'store unavailable' },
             ]) {
                 const queryNative = createFakePort();
                 connectNativeAppMock.mockReturnValueOnce(queryNative);
@@ -443,13 +479,51 @@ describe('passkey_background', () => {
                 pb.handlePasskeyConnect(pagePort);
                 pagePort.emitMessage({ type: 'PASSKEY_GET', options: { challenge: 'BB' } });
                 await flushPromises();
+                const data = sendPickerMessage('PASSKEY_PICKER_GET');
                 queryNative.emitMessage(queryResp);
                 await flushPromises();
-                expect(pagePort.postMessage).toHaveBeenCalledWith(
-                    queryResp.error_name && !queryResp.fallback
-                        ? { action: 'reject', errorName: queryResp.error_name }
-                        : { action: 'fallback' }
-                );
+                await expect(data).resolves.toEqual({ origin: 'https://login.example.com', candidates: [] });
+                expect(pagePort.postMessage).not.toHaveBeenCalled();
+                await sendPickerMessage('PASSKEY_PICKER_RESULT', { action: 'fallback' });
+                await flushPromises();
+                expect(pagePort.postMessage).toHaveBeenCalledWith({ action: 'fallback' });
+            }
+        });
+
+        test('returns only the name of native validation errors and closes the picker', async () => {
+            for (const errorName of ['SecurityError', 'TypeError']) {
+                const query = createFakePort();
+                connectNativeAppMock.mockReturnValueOnce(query);
+                const page = createFakePort();
+                pb.handlePasskeyConnect(page);
+                page.emitMessage({ type: 'PASSKEY_GET', options: { challenge: 'BB' } });
+                await flushPromises();
+                const data = sendPickerMessage('PASSKEY_PICKER_GET');
+                query.emitMessage({ error_name: errorName, error: 'internal details' });
+                await expect(data).resolves.toBeNull();
+                expect(page.postMessage).toHaveBeenCalledWith({ action: 'reject', errorName });
+                expect(browser.windows.remove).toHaveBeenCalledWith(42);
+            }
+        });
+
+        test('dismisses the picker and cancels discovery at the deadline', async () => {
+            for (const [timeout, wait] of [
+                [60000, 60000],
+                [600000, 300000],
+            ]) {
+                const query = createFakePort();
+                connectNativeAppMock.mockReturnValueOnce(query);
+                const page = createFakePort();
+                pb.handlePasskeyConnect(page);
+                page.emitMessage({ type: 'PASSKEY_GET', options: { challenge: 'BB', timeout } });
+                await flushPromises();
+                await vi.advanceTimersByTimeAsync(wait - 1);
+                expect(page.postMessage).not.toHaveBeenCalled();
+                await vi.advanceTimersByTimeAsync(1);
+                expect(query.disconnect).toHaveBeenCalledOnce();
+                expect(browser.windows.remove).toHaveBeenCalledWith(42);
+                expect(page.postMessage).toHaveBeenCalledWith({ action: 'reject', errorName: 'NotAllowedError' });
+                await expect(sendPickerMessage('PASSKEY_PICKER_PING')).resolves.toBeNull();
             }
         });
 
@@ -645,13 +719,16 @@ describe('passkey_background', () => {
             await flushPromises();
             q4.emitMessage({ credentials: [{ id: 'c1', entry: 'passkeys/example.com/a', user_name: 'a' }] });
             await flushPromises();
+            await sendPickerMessage('PASSKEY_PICKER_RESULT', { action: 'select', credentialId: 'c1' });
+            await flushPromises();
+            expect(g4.postMessage).toHaveBeenCalledOnce();
             p4.emitDisconnect();
             g4.emitDisconnect();
             g4.emitMessage({ credential: { id: 'c1' } });
             await flushPromises();
             expect(p4.postMessage).not.toHaveBeenCalled();
 
-            // Cancel during passkeyQuery native call -> suppresses picker/get
+            // Cancel during passkeyQuery native call -> dismisses picker and suppresses get
             const q5 = createFakePort();
             connectNativeAppMock.mockReturnValueOnce(q5);
             const p5 = createFakePort();

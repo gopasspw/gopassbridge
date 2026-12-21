@@ -7,12 +7,12 @@
   </head>
   <body>
     <div class="container">
-      <div id="passkey_header">
+      <div id="passkey_header" hidden>
         __MSG_passkeyPickerDescription__
         <br>
         <span id="passkey_origin"></span>
       </div>
-      <div id="passkey_list" class="results"></div>
+      <div id="passkey_list" class="results" aria-live="polite">__MSG_passkeyPickerLoading__</div>
       <div class="passkey-actions">
         <button type="button" id="passkey_fallback">__MSG_passkeyPickerFallbackButton__</button>
         <button type="button" id="passkey_cancel">__MSG_passkeyPickerCancelButton__</button>

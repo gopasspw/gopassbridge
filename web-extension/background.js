@@ -93,6 +93,7 @@ function _processTabMessage(message, sender) {
         case 'LOGIN_TAB':
             return _tryToResolveCurrentAuthRequest(entry, sender.url);
         case 'PASSKEY_PICKER_GET':
+        case 'PASSKEY_PICKER_PING':
         case 'PASSKEY_PICKER_RESULT':
             return handlePasskeyPickerMessage(message, sender);
         default:

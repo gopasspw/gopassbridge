@@ -103,12 +103,13 @@ describe('background', () => {
         test('routes passkey picker messages to handlePasskeyPickerMessage', async () => {
             const sender = { tab: { id: 1 }, url: 'chrome-extension://mock-id/passkey_picker.html?requestId=abc' };
             await background.processMessageAndCatch({ type: 'PASSKEY_PICKER_GET', requestId: 'abc' }, sender);
+            await background.processMessageAndCatch({ type: 'PASSKEY_PICKER_PING', requestId: 'abc' }, sender);
             await background.processMessageAndCatch(
                 { type: 'PASSKEY_PICKER_RESULT', requestId: 'abc', action: 'cancel' },
                 sender
             );
 
-            expect(handlePasskeyPickerMessageMock).toHaveBeenCalledTimes(2);
+            expect(handlePasskeyPickerMessageMock).toHaveBeenCalledTimes(3);
             expect(handlePasskeyPickerMessageMock).toHaveBeenNthCalledWith(
                 1,
                 { type: 'PASSKEY_PICKER_GET', requestId: 'abc' },
@@ -116,6 +117,11 @@ describe('background', () => {
             );
             expect(handlePasskeyPickerMessageMock).toHaveBeenNthCalledWith(
                 2,
+                { type: 'PASSKEY_PICKER_PING', requestId: 'abc' },
+                sender
+            );
+            expect(handlePasskeyPickerMessageMock).toHaveBeenNthCalledWith(
+                3,
                 { type: 'PASSKEY_PICKER_RESULT', requestId: 'abc', action: 'cancel' },
                 sender
             );

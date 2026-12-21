@@ -23,18 +23,41 @@ describe('passkey_picker', () => {
         expect(browser.runtime.sendMessage).not.toHaveBeenCalled();
     });
 
-    test('closes when background returns no candidates or rejects', async () => {
+    test('closes when the background session is missing or rejects', async () => {
         browser.runtime.sendMessage.mockResolvedValueOnce(null);
         await picker.initPasskeyPicker();
         expect(closeSpy).toHaveBeenCalledTimes(1);
 
-        browser.runtime.sendMessage.mockResolvedValueOnce({ origin: 'https://example.com', candidates: [] });
-        await picker.initPasskeyPicker();
-        expect(closeSpy).toHaveBeenCalledTimes(2);
-
         browser.runtime.sendMessage.mockRejectedValueOnce(new Error('gone'));
         await picker.initPasskeyPicker();
-        expect(closeSpy).toHaveBeenCalledTimes(3);
+        expect(closeSpy).toHaveBeenCalledTimes(2);
+    });
+
+    test('offers browser fallback for zero matches and keeps an active chooser connected', async () => {
+        browser.runtime.sendMessage.mockResolvedValueOnce({ origin: 'https://example.com', candidates: [] });
+        await picker.initPasskeyPicker();
+        expect(document.getElementById('passkey_list').textContent).toBe('__translated_passkeyPickerNoMatches__');
+        expect(document.activeElement.id).toBe('passkey_fallback');
+        browser.runtime.sendMessage.mockResolvedValue({ ok: true });
+        await vi.advanceTimersByTimeAsync(41000);
+        expect(browser.runtime.sendMessage).toHaveBeenCalledTimes(3);
+        expect(browser.runtime.sendMessage).toHaveBeenLastCalledWith({
+            type: 'PASSKEY_PICKER_PING',
+            requestId: 'req-123',
+        });
+        expect(closeSpy).not.toHaveBeenCalled();
+        document.getElementById('passkey_fallback').click();
+        await vi.advanceTimersByTimeAsync(41000);
+        expect(browser.runtime.sendMessage).toHaveBeenCalledTimes(4);
+        expect(closeSpy).toHaveBeenCalledOnce();
+    });
+
+    test('closes a stale picker when the worker loses the session', async () => {
+        browser.runtime.sendMessage.mockResolvedValueOnce({ origin: 'https://example.com', candidates: [] });
+        await picker.initPasskeyPicker();
+        browser.runtime.sendMessage.mockRejectedValueOnce(new Error('gone'));
+        await vi.advanceTimersByTimeAsync(20000);
+        expect(closeSpy).toHaveBeenCalledOnce();
     });
 
     test('renders candidates safely via textContent and submits selection once', async () => {

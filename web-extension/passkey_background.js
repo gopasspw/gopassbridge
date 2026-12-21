@@ -2,6 +2,7 @@
 
 const PASSKEY_PORT_NAME = 'passkey';
 const PASSKEY_MIN_VERSION = [1, 17, 6];
+const PICKER_MAX_WAIT_MS = 5 * 60 * 1000;
 const PASSKEY_SCRIPT_IDS = ['gopassbridge-passkey-main', 'gopassbridge-passkey-relay'];
 const PASSKEY_MATCHES = ['https://*/*', 'http://localhost/*', 'http://*.localhost/*'];
 const PASSKEY_SCRIPTS = [
@@ -53,7 +54,9 @@ function extractTrustedOrigin(sender) {
         return null;
     }
 
-    const raw = sender.origin && sender.origin !== 'null' ? sender.origin : sender.url;
+    // Only older browsers omit origin. An explicit "null" is an opaque origin,
+    // even if the document URL itself looks like a trustworthy HTTPS URL.
+    const raw = sender.origin === undefined ? sender.url : sender.origin;
     if (!raw) {
         return null;
     }
@@ -77,7 +80,7 @@ function extractTrustedOrigin(sender) {
 }
 
 function normalizePasskeyOptions(type, options) {
-    const normalized = Object.assign({}, options);
+    const normalized = { ...options };
 
     if ('timeout' in normalized) {
         if (normalized.timeout === undefined || normalized.timeout === null) {
@@ -145,14 +148,18 @@ function sendCancellableNativeMessage(request, session) {
             return;
         }
 
-        session.nativePort = nativePort;
+        // Disconnecting locally does not fire our own onDisconnect listener.
+        session.cancelNative = () => {
+            nativePort.disconnect();
+            finish(null);
+        };
 
         function finish(result) {
             if (settled) {
                 return;
             }
             settled = true;
-            session.nativePort = null;
+            session.cancelNative = null;
             resolve(result);
         }
 
@@ -174,18 +181,28 @@ function sendCancellableNativeMessage(request, session) {
     });
 }
 
-function openPasskeyPicker(session, origin, candidates) {
+function openPasskeyPicker(session, data, timeout) {
     const requestId = _generatePickerRequestId();
     const pickerUrl = browser.runtime.getURL(`passkey_picker.html?requestId=${encodeURIComponent(requestId)}`);
 
     return new Promise((resolve) => {
         let settled = false;
+        const deadline = setTimeout(dismiss, Math.min(timeout || PICKER_MAX_WAIT_MS, PICKER_MAX_WAIT_MS));
+
+        function dismiss(result = { action: 'cancel' }) {
+            if (picker.windowId !== null) {
+                browser.windows.remove(picker.windowId).catch(() => {});
+            }
+            cleanup(result);
+        }
 
         function cleanup(result) {
             if (settled) {
                 return;
             }
             settled = true;
+            clearTimeout(deadline);
+            session.cancelNative?.();
             if (picker.onWindowRemoved) {
                 browser.windows.onRemoved.removeListener(picker.onWindowRemoved);
             }
@@ -196,11 +213,11 @@ function openPasskeyPicker(session, origin, candidates) {
         const picker = {
             requestId,
             pickerUrl,
-            origin,
-            candidates,
+            data,
             windowId: null,
             onWindowRemoved: null,
             finish: cleanup,
+            dismiss,
         };
 
         session.picker = picker;
@@ -240,10 +257,10 @@ function handlePasskeyPickerMessage(message, sender) {
     }
 
     if (message.type === 'PASSKEY_PICKER_GET') {
-        return Promise.resolve({
-            origin: picker.origin,
-            candidates: picker.candidates,
-        });
+        return picker.data;
+    }
+    if (message.type === 'PASSKEY_PICKER_PING') {
+        return Promise.resolve({ ok: true });
     }
 
     picker.finish({
@@ -256,7 +273,7 @@ function handlePasskeyPickerMessage(message, sender) {
 function _createPasskeySession(port) {
     const session = {
         port,
-        nativePort: null,
+        cancelNative: null,
         picker: null,
         cancelled: false,
         cancel() {
@@ -264,19 +281,8 @@ function _createPasskeySession(port) {
                 return;
             }
             session.cancelled = true;
-            if (session.nativePort) {
-                const np = session.nativePort;
-                session.nativePort = null;
-                np.disconnect();
-            }
-            if (session.picker) {
-                const picker = session.picker;
-                session.picker = null;
-                if (picker.windowId !== null) {
-                    browser.windows.remove(picker.windowId).catch(() => {});
-                }
-                picker.finish({ action: 'cancel' });
-            }
+            session.cancelNative?.();
+            session.picker?.dismiss();
             if (activePasskeySession === session) {
                 activePasskeySession = null;
             }
@@ -298,53 +304,37 @@ function _createPasskeySession(port) {
     return session;
 }
 
-function _runPasskeyGet(session, origin, options) {
-    return sendCancellableNativeMessage({ type: 'passkeyQuery', origin, options }, session).then((queryRes) => {
-        if (session.cancelled) {
-            return;
+async function _runPasskeyGet(session, origin, options) {
+    // Open the same UI before discovery completes for zero, one or many
+    // matches. Neither the focus change nor a page-visible fallback event
+    // should tell the site whether a credential exists before user consent.
+    const data = sendCancellableNativeMessage({ type: 'passkeyQuery', origin, options }, session).then((response) => {
+        // These validation failures precede credential discovery in gopass.
+        if (response?.error_name === 'SecurityError' || response?.error_name === 'TypeError') {
+            session.picker?.dismiss({ action: 'reject', errorName: response.error_name });
+            return null;
         }
-
-        if (
-            !queryRes ||
-            queryRes.fallback ||
-            queryRes.error_name ||
-            !Array.isArray(queryRes.credentials) ||
-            queryRes.credentials.length === 0
-        ) {
-            session.finish(mapPasskeyResponse(queryRes));
-            return;
-        }
-
-        const selectionPromise =
-            queryRes.credentials.length === 1
-                ? Promise.resolve({ action: 'select', credentialId: queryRes.credentials[0].id })
-                : openPasskeyPicker(session, origin, queryRes.credentials);
-
-        return selectionPromise.then((choice) => {
-            if (session.cancelled) {
-                return;
-            }
-
-            if (choice.action === 'fallback') {
-                session.finish({ action: 'fallback' });
-                return;
-            }
-
-            if (choice.action !== 'select' || !choice.credentialId) {
-                session.finish({ action: 'reject', errorName: 'NotAllowedError' });
-                return;
-            }
-
-            return sendCancellableNativeMessage(
-                { type: 'passkeyGet', origin, credential_id: choice.credentialId, options },
-                session
-            ).then((getRes) => {
-                if (!session.cancelled) {
-                    session.finish(mapPasskeyResponse(getRes));
-                }
-            });
-        });
+        return { origin, candidates: Array.isArray(response?.credentials) ? response.credentials : [] };
     });
+    const choice = await openPasskeyPicker(session, data, options.timeout);
+    if (session.cancelled) {
+        return;
+    }
+    if (choice.action === 'fallback' || choice.action === 'reject') {
+        session.finish(choice);
+        return;
+    }
+    if (choice.action !== 'select' || !choice.credentialId) {
+        session.finish({ action: 'reject', errorName: 'NotAllowedError' });
+        return;
+    }
+    const response = await sendCancellableNativeMessage(
+        { type: 'passkeyGet', origin, credential_id: choice.credentialId, options },
+        session
+    );
+    if (!session.cancelled) {
+        session.finish(mapPasskeyResponse(response));
+    }
 }
 
 function _runPasskeyCreate(session, origin, options) {
@@ -386,8 +376,14 @@ function handlePasskeyConnect(port) {
             return;
         }
 
+        let options;
+        try {
+            options = normalizePasskeyOptions(message.type, message.options);
+        } catch (_) {
+            session.finish({ action: 'reject', errorName: 'TypeError' });
+            return;
+        }
         activePasskeySession = session;
-        const options = normalizePasskeyOptions(message.type, message.options);
 
         getSettings()
             .then((settings) => {
