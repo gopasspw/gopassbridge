@@ -109,6 +109,8 @@
                 type: method === 'create' ? 'PASSKEY_CREATE' : 'PASSKEY_GET',
                 options,
             });
+            // Tell the interceptor to wait for this port's asynchronous result.
+            event.preventDefault();
         }
 
         function onCancel(event) {

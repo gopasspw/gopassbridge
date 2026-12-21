@@ -133,11 +133,11 @@ describe('passkey_relay', () => {
         // Resolve (strips extra fields like leaked errors/credentials)
         const port1 = createFakePort();
         browser.runtime.connect.mockReturnValueOnce(port1);
-        doc.dispatchEvent(
-            new CustomEvent(mod.REQUEST_EVENT, {
-                detail: JSON.stringify({ requestId: 'c1', method: 'create', options: { challenge: 'AA' } }),
-            })
-        );
+        const request = new CustomEvent(mod.REQUEST_EVENT, {
+            cancelable: true,
+            detail: JSON.stringify({ requestId: 'c1', method: 'create', options: { challenge: 'AA' } }),
+        });
+        expect(doc.dispatchEvent(request)).toBe(false);
         expect(port1.postMessage).toHaveBeenCalledWith({ type: 'PASSKEY_CREATE', options: { challenge: 'AA' } });
         port1.emitMessage({ action: 'resolve', credential: { id: 'abc' }, error: 'secret detail' });
         port1.emitDisconnect(); // Already responded, should not send a second response

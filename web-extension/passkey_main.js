@@ -107,7 +107,14 @@
             if (prototype !== null && prototype !== win.Object.prototype) {
                 return false;
             }
-            return ObjectGetOwnPropertyNames(extensions).every((key) => method === 'create' && key === 'credProps');
+            // Chromium's WebAuthn JSON parsers materialize these two defaults
+            // even for an empty extensions dictionary.
+            return ObjectGetOwnPropertyNames(extensions).every((key) => {
+                if (key === 'credProps') {
+                    return method === 'create' || extensions.credProps === false;
+                }
+                return key === 'enforceCredentialProtectionPolicy' && extensions[key] === false;
+            });
         }
 
         function serializeCreationOptions(pk) {
@@ -140,7 +147,7 @@
                         displayName: String(pk.user.displayName),
                     },
                     challenge,
-                    pubKeyCredParams: ArrayFrom(pk.pubKeyCredParams || [], (p) => ({
+                    pubKeyCredParams: ArrayFrom(pk.pubKeyCredParams, (p) => ({
                         type: String(p.type),
                         alg: p.alg | 0,
                     })),
@@ -353,11 +360,16 @@
                 return origFn(options);
             }
 
-            if (options.mediation === 'conditional' || options.mediation === 'silent') {
+            if (
+                options.mediation === 'conditional' ||
+                options.mediation === 'silent' ||
+                options.uiMode === 'immediate'
+            ) {
                 return origFn(options);
             }
 
-            if (options.signal !== undefined && AbortSignalRef && !(options.signal instanceof AbortSignalRef)) {
+            const signal = options.signal;
+            if (signal !== undefined && AbortSignalRef && !(signal instanceof AbortSignalRef)) {
                 return origFn(options);
             }
 
@@ -372,8 +384,8 @@
                 return origFn(options);
             }
 
-            if (options.signal?.aborted) {
-                return PromiseRef.reject(makeAbortError(options.signal));
+            if (signal?.aborted) {
+                return PromiseRef.reject(makeAbortError(signal));
             }
 
             const serializedOptions =
@@ -391,8 +403,8 @@
             return new PromiseRef((resolve, reject) => {
                 function cleanup() {
                     removeDocumentListener(RESPONSE_EVENT, onResponse);
-                    if (options.signal) {
-                        options.signal.removeEventListener('abort', onAbort);
+                    if (signal) {
+                        signal.removeEventListener('abort', onAbort);
                     }
                     pendingRequestId = null;
                 }
@@ -404,7 +416,7 @@
                             detail: JSONStringify({ requestId }),
                         })
                     );
-                    reject(makeAbortError(options.signal));
+                    reject(makeAbortError(signal));
                 }
 
                 function onResponse(event) {
@@ -441,12 +453,16 @@
                 }
 
                 addDocumentListener(RESPONSE_EVENT, onResponse);
-                if (options.signal) {
-                    options.signal.addEventListener('abort', onAbort, { once: true });
+                if (signal) {
+                    signal.addEventListener('abort', onAbort, { once: true });
                 }
 
-                dispatchDocumentEvent(
+                // The relay acknowledges a successful handoff synchronously by
+                // preventing default. document.open() can remove its listener
+                // while leaving this interceptor installed.
+                const unhandled = dispatchDocumentEvent(
                     new CustomEventRef(REQUEST_EVENT, {
+                        cancelable: true,
                         detail: JSONStringify({
                             requestId,
                             method,
@@ -454,6 +470,10 @@
                         }),
                     })
                 );
+                if (unhandled && pendingRequestId === requestId) {
+                    cleanup();
+                    resolve(origFn(options));
+                }
             });
         }
 

@@ -124,6 +124,9 @@ describe('passkey_main', () => {
         await expect(
             win.navigator.credentials.get({ mediation: 'silent', publicKey: { challenge: new Uint8Array([1]) } })
         ).resolves.toEqual({ native: 'get' });
+        await expect(win.navigator.credentials.get({ ...makeRequestOptions(), uiMode: 'immediate' })).resolves.toEqual({
+            native: 'get',
+        });
         await expect(
             win.navigator.credentials.get({ signal: { aborted: false }, publicKey: { challenge: new Uint8Array([1]) } })
         ).resolves.toEqual({ native: 'get' });
@@ -149,7 +152,59 @@ describe('passkey_main', () => {
         expect(doc.featurePolicy.allowsFeature).toHaveBeenCalledWith('publickey-credentials-get');
 
         expect(origCreate).toHaveBeenCalledTimes(3);
-        expect(origGet).toHaveBeenCalledTimes(8);
+        expect(origGet).toHaveBeenCalledTimes(9);
+    });
+
+    test('delegates missing and null pubKeyCredParams but accepts an explicit empty list', async () => {
+        const { win, doc, origCreate } = createMockEnv();
+        mod.installPasskeyInterceptor(win, doc);
+        const request = vi.fn();
+        doc.addEventListener(mod.REQUEST_EVENT, request);
+        const missing = makeCreationOptions();
+        delete missing.publicKey.pubKeyCredParams;
+        await win.navigator.credentials.create(missing);
+        await win.navigator.credentials.create(makeCreationOptions({ pubKeyCredParams: null }));
+        expect(origCreate).toHaveBeenCalledTimes(2);
+        expect(request).not.toHaveBeenCalled();
+        await win.navigator.credentials.create(makeCreationOptions({ pubKeyCredParams: [] }));
+        expect(request).toHaveBeenCalledOnce();
+    });
+
+    test('accepts inactive extension defaults added by Chromium JSON parsers', async () => {
+        const { win, doc } = createMockEnv();
+        mod.installPasskeyInterceptor(win, doc);
+        const requests = [];
+        doc.addEventListener(mod.REQUEST_EVENT, (event) => requests.push(JSON.parse(event.detail)));
+        const extensions = { credProps: false, enforceCredentialProtectionPolicy: false };
+        await win.navigator.credentials.create(makeCreationOptions({ extensions: { ...extensions, credProps: true } }));
+        await win.navigator.credentials.get(makeRequestOptions({ extensions }));
+        expect(requests).toHaveLength(2);
+        expect(requests[0].options.extensions).toEqual({ credProps: true });
+        expect(requests[1].options.extensions).toBeUndefined();
+
+        await win.navigator.credentials.create(
+            makeCreationOptions({ extensions: { enforceCredentialProtectionPolicy: true } })
+        );
+        await win.navigator.credentials.get(makeRequestOptions({ extensions: { credProps: true } }));
+        expect(requests).toHaveLength(2);
+    });
+
+    test('falls back immediately without a relay and releases the request and abort listener', async () => {
+        const { win, doc, origGet } = createMockEnv();
+        mod.installPasskeyInterceptor(win, doc);
+        const controller = new AbortController();
+        const cancel = vi.fn();
+        doc.addEventListener(mod.CANCEL_EVENT, cancel);
+        await expect(
+            win.navigator.credentials.get({ ...makeRequestOptions(), signal: controller.signal })
+        ).resolves.toEqual({ native: 'get' });
+        controller.abort();
+        expect(cancel).not.toHaveBeenCalled();
+        const request = vi.fn();
+        doc.addEventListener(mod.REQUEST_EVENT, request);
+        await win.navigator.credentials.get(makeRequestOptions());
+        expect(request).toHaveBeenCalledOnce();
+        expect(origGet).toHaveBeenCalledTimes(2);
     });
 
     test('falls back to native when creation or request options fail serialization', async () => {
@@ -338,6 +393,7 @@ describe('passkey_main', () => {
                 rp: { name: 'Example' },
                 user: { id: new Uint8Array([1]), name: 'u', displayName: 'U' },
                 challenge: new Uint8Array([2]),
+                pubKeyCredParams: [],
                 authenticatorSelection: {},
                 extensions: {},
             },
@@ -358,6 +414,7 @@ describe('passkey_main', () => {
                 rp: { name: 'Example' },
                 user: { id: new Uint8Array([1]), name: 'u', displayName: 'U' },
                 challenge: new Uint8Array([2]),
+                pubKeyCredParams: [],
             },
         });
         expect('authenticatorSelection' in captured.options).toBe(false);
@@ -423,6 +480,7 @@ describe('passkey_main', () => {
 
         let activeRequestId = null;
         doc.addEventListener(mod.REQUEST_EVENT, (event) => {
+            event.preventDefault();
             const req = JSON.parse(event.detail);
             activeRequestId = req.requestId;
             if (responses.length > 0) {
@@ -484,7 +542,10 @@ describe('passkey_main', () => {
         const cancels = [];
         doc.addEventListener(mod.CANCEL_EVENT, (e) => cancels.push(JSON.parse(e.detail)));
 
-        const pending = win.navigator.credentials.get({ ...makeRequestOptions(), signal: ctrl2.signal });
+        doc.addEventListener(mod.REQUEST_EVENT, (event) => event.preventDefault(), { once: true });
+        const options = { ...makeRequestOptions(), signal: ctrl2.signal };
+        const pending = win.navigator.credentials.get(options);
+        delete options.signal;
         ctrl2.abort(new DOMException('User cancelled', 'AbortError'));
         await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
         expect(cancels).toHaveLength(1);
