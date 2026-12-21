@@ -111,7 +111,7 @@ describe('passkey_main', () => {
         expect(mod.installPasskeyInterceptor(win, doc)).toBe(false);
     });
 
-    test('passes through non-publicKey, conditional, invalid signal, unfocused, hidden, insecure, and disallowed calls', async () => {
+    test('passes through non-publicKey, conditional, silent, invalid signal, unfocused, hidden, insecure, and disallowed calls', async () => {
         const { win, doc, origCreate, origGet } = createMockEnv();
         mod.installPasskeyInterceptor(win, doc);
 
@@ -120,6 +120,9 @@ describe('passkey_main', () => {
         await expect(win.navigator.credentials.get({ publicKey: 'bad' })).resolves.toEqual({ native: 'get' });
         await expect(
             win.navigator.credentials.get({ mediation: 'conditional', publicKey: { challenge: new Uint8Array([1]) } })
+        ).resolves.toEqual({ native: 'get' });
+        await expect(
+            win.navigator.credentials.get({ mediation: 'silent', publicKey: { challenge: new Uint8Array([1]) } })
         ).resolves.toEqual({ native: 'get' });
         await expect(
             win.navigator.credentials.get({ signal: { aborted: false }, publicKey: { challenge: new Uint8Array([1]) } })
@@ -146,7 +149,7 @@ describe('passkey_main', () => {
         expect(doc.featurePolicy.allowsFeature).toHaveBeenCalledWith('publickey-credentials-get');
 
         expect(origCreate).toHaveBeenCalledTimes(3);
-        expect(origGet).toHaveBeenCalledTimes(7);
+        expect(origGet).toHaveBeenCalledTimes(8);
     });
 
     test('falls back to native when creation or request options fail serialization', async () => {
@@ -199,6 +202,29 @@ describe('passkey_main', () => {
 
         expect(origCreate).toHaveBeenCalledTimes(8);
         expect(origGet).toHaveBeenCalledTimes(3);
+    });
+
+    test('delegates unsupported extensions to the browser without starting a native ceremony', async () => {
+        const { win, doc, origCreate, origGet } = createMockEnv();
+        mod.installPasskeyInterceptor(win, doc);
+        const request = vi.fn();
+        doc.addEventListener(mod.REQUEST_EVENT, request);
+        const create = makeCreationOptions({ extensions: { credProps: true, largeBlob: { support: 'required' } } });
+        const get = makeRequestOptions({ extensions: { prf: { eval: { first: new Uint8Array(32) } } } });
+        await win.navigator.credentials.create(create);
+        await win.navigator.credentials.create(
+            makeCreationOptions({ extensions: Object.create(create.publicKey.extensions) })
+        );
+        await win.navigator.credentials.create(
+            makeCreationOptions({
+                extensions: Object.defineProperty({}, 'largeBlob', { value: { support: 'required' } }),
+            })
+        );
+        await win.navigator.credentials.get(get);
+        expect(origCreate).toHaveBeenCalledWith(create);
+        expect(origCreate).toHaveBeenCalledTimes(3);
+        expect(origGet).toHaveBeenCalledWith(get);
+        expect(request).not.toHaveBeenCalled();
     });
 
     test('serializes creation options with Web IDL normalization and builds registration PublicKeyCredential', async () => {
@@ -313,10 +339,12 @@ describe('passkey_main', () => {
                 user: { id: new Uint8Array([1]), name: 'u', displayName: 'U' },
                 challenge: new Uint8Array([2]),
                 authenticatorSelection: {},
+                extensions: {},
             },
         });
 
         expect('timeout' in captured.options).toBe(false);
+        expect('extensions' in captured.options).toBe(false);
         expect('id' in captured.options.rp).toBe(false);
         expect(captured.options.pubKeyCredParams).toEqual([]);
         expect(cred.authenticatorAttachment).toBeNull();

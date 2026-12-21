@@ -30,6 +30,8 @@
         const atobRef = win.atob.bind(win);
         const getRandomValues = win.crypto.getRandomValues.bind(win.crypto);
         const ObjectCreate = win.Object.create;
+        const ObjectGetOwnPropertyNames = win.Object.getOwnPropertyNames;
+        const ObjectGetPrototypeOf = win.Object.getPrototypeOf;
         const ObjectDefineProperty = win.Object.defineProperty;
         const ObjectDefineProperties = win.Object.defineProperties;
         const ObjectToString = win.Object.prototype.toString;
@@ -95,8 +97,24 @@
             return result;
         }
 
+        // Web IDL also reads inherited and non-enumerable dictionary members.
+        // Leave custom prototypes and unsupported extensions to the browser.
+        function supportsExtensions(extensions, method) {
+            if (!extensions) {
+                return true;
+            }
+            const prototype = ObjectGetPrototypeOf(extensions);
+            if (prototype !== null && prototype !== win.Object.prototype) {
+                return false;
+            }
+            return ObjectGetOwnPropertyNames(extensions).every((key) => method === 'create' && key === 'credProps');
+        }
+
         function serializeCreationOptions(pk) {
             try {
+                if (!supportsExtensions(pk.extensions, 'create')) {
+                    return null;
+                }
                 if (!pk.rp || typeof pk.rp !== 'object' || !pk.user || typeof pk.user !== 'object') {
                     return null;
                 }
@@ -166,7 +184,7 @@
                 if (pk.attestationFormats !== undefined) {
                     out.attestationFormats = ArrayFrom(pk.attestationFormats, String);
                 }
-                if (pk.extensions && typeof pk.extensions === 'object' && pk.extensions.credProps !== undefined) {
+                if (pk.extensions?.credProps !== undefined) {
                     out.extensions = { credProps: Boolean(pk.extensions.credProps) };
                 }
 
@@ -178,6 +196,9 @@
 
         function serializeRequestOptions(pk) {
             try {
+                if (!supportsExtensions(pk.extensions, 'get')) {
+                    return null;
+                }
                 const challenge = bufferSourceToBase64Url(pk.challenge);
                 if (challenge === null) {
                     return null;
@@ -332,7 +353,7 @@
                 return origFn(options);
             }
 
-            if (options.mediation === 'conditional') {
+            if (options.mediation === 'conditional' || options.mediation === 'silent') {
                 return origFn(options);
             }
 
