@@ -34,7 +34,7 @@
     "@biomejs/biome": "^2.6.12",
     "@playwright/test": "1.66.1",
     "@vitest/coverage-v8": "^4.1.12",
-    "jsdom": "^29.1.1",
+    "jsdom": "^31.3.0",
     "vitest": "^4.1.12",
     "web-ext": "^10.10.0"
   },
