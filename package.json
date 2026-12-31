@@ -31,12 +31,12 @@
   "homepage": "https://github.com/gopasspw/gopassbridge#readme",
   "dependencies": {},
   "devDependencies": {
-    "@biomejs/biome": "^2.4.16",
-    "@playwright/test": "1.60.0",
-    "@vitest/coverage-v8": "^4.1.7",
+    "@biomejs/biome": "^2.6.12",
+    "@playwright/test": "1.66.1",
+    "@vitest/coverage-v8": "^4.1.12",
     "jsdom": "^29.1.1",
-    "vitest": "^4.1.7",
-    "web-ext": "^10.3.0"
+    "vitest": "^4.1.12",
+    "web-ext": "^10.10.0"
   },
   "packageManager": "pnpm@11.29.2+sha512.38a5ee463ea4748b232469b40c244c154498f487290d92b4a4bb8f5305aaa86f1b2198dfc8534c8b7cdf24209f0b268756a4c75051b6291580bf95250b027588"
 }

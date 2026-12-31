@@ -12,6 +12,9 @@ test('can set custom options', async ({ page }) => {
     const passwordLengthInput = page.locator('#defaultpasswordlength');
     const defaultFolderInput = page.locator('#defaultfolder');
 
+    await expect(passwordLengthInput).toHaveValue('24');
+    await expect(defaultFolderInput).toHaveValue('Account');
+
     await passwordLengthInput.fill('100');
     await defaultFolderInput.fill('TestFolder');
 
