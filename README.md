@@ -53,7 +53,7 @@ It is recommended that you set up the manifests with `gopass-jsonapi` as describ
 [gopass documentation, "filling passwords from browser"](https://github.com/gopasspw/gopass/blob/master/docs/setup.md#filling-in-passwords-from-browser).
 In most cases it is enough to run `gopass-jsonapi configure` and follow the tutorial.
 
-More details about Native Messaging can be found in the [Chrome](https://developer.chrome.com/apps/nativeMessaging)
+More details about Native Messaging can be found in the [Chrome](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
 and [MDN](https://developer.mozilla.org/en-US/Add-ons/WebExtensions/Native_messaging) documentation.
 
 ### Change default shortcut
