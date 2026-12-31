@@ -26,7 +26,7 @@ describe('onEntryData', () => {
         document.body.innerHTML = '';
         loginElement = document.createElement('div');
         loginElement.classList.add('login');
-        loginElement.innerText = 'secret/entry';
+        loginElement.textContent = 'secret/entry';
         document.body.appendChild(loginElement);
     });
 
@@ -54,7 +54,7 @@ describe('onEntryData', () => {
 
         loginElement = document.createElement('div');
         loginElement.classList.add('login');
-        loginElement.innerText = 'secret/entry';
+        loginElement.textContent = 'secret/entry';
         document.body.appendChild(loginElement);
 
         await details.onEntryData(loginElement, { hallo: 'welt' });
@@ -73,8 +73,8 @@ describe('onEntryData', () => {
 
         test('string values', async () => {
             await details.onEntryData(loginElement, { hallo: 'welt' });
-            expect(document.getElementsByClassName('detail-key')[0].innerText).toBe('hallo:');
-            expect(document.getElementsByClassName('detail-clickable-value')[0].innerText).toBe('welt');
+            expect(document.getElementsByClassName('detail-key')[0].textContent).toBe('hallo:');
+            expect(document.getElementsByClassName('detail-clickable-value')[0].textContent).toBe('welt');
         });
 
         test('empty values', async () => {
@@ -109,23 +109,23 @@ describe('onEntryData', () => {
 
         test('url values', async () => {
             await details.onEntryData(loginElement, { hallo: 'https://hallo.welt.test' });
-            expect(document.getElementsByClassName('detail-key')[0].innerText).toBe('hallo:');
-            expect(document.getElementsByTagName('a')[0].innerText).toBe('https://hallo.welt.test');
+            expect(document.getElementsByClassName('detail-key')[0].textContent).toBe('hallo:');
+            expect(document.getElementsByTagName('a')[0].textContent).toBe('https://hallo.welt.test');
         });
 
         test('nested values', async () => {
             await details.onEntryData(loginElement, { hallo: { holla: 'waldfee', list: ['wald', 'fee'] } });
             const keys = document.getElementsByClassName('detail-key');
             expect(keys.length).toBe(3);
-            expect(keys[0].innerText).toBe('hallo:');
-            expect(keys[1].innerText).toBe('holla:');
-            expect(keys[2].innerText).toBe('list:');
+            expect(keys[0].textContent).toBe('hallo:');
+            expect(keys[1].textContent).toBe('holla:');
+            expect(keys[2].textContent).toBe('list:');
 
             const values = document.getElementsByClassName('detail-clickable-value');
             expect(values.length).toBe(3);
-            expect(values[0].innerText).toBe('waldfee');
-            expect(values[1].innerText).toBe('wald');
-            expect(values[2].innerText).toBe('fee');
+            expect(values[0].textContent).toBe('waldfee');
+            expect(values[1].textContent).toBe('wald');
+            expect(values[2].textContent).toBe('fee');
 
             expect(document.getElementsByClassName('detail-nested').length).toBe(2);
         });

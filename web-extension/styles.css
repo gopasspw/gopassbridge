@@ -75,6 +75,11 @@ input {
     color: var(--text-color);
 }
 
+.detail-clickable-value {
+    cursor: pointer;
+    white-space: pre-wrap;
+}
+
 .detail-clickable-value:hover {
     background: rgba(96, 109, 197, 0.41);
 }
@@ -105,10 +110,6 @@ input {
 .detail-key {
     padding-right: 5px;
     font-weight: bold;
-}
-
-.detail-clickable-value {
-    cursor: pointer;
 }
 
 .detail-nested {
@@ -264,6 +265,7 @@ input {
 #create_doabort {
     border-color: #dc3545;
     color: #dc3545;
+    margin-left: 0.25rem;
 }
 
 #create_docreate:hover,
@@ -282,10 +284,6 @@ input {
 
 .row {
     display: flex;
-}
-
-#create_doabort {
-    margin-left: 0.25rem;
 }
 
 #auth_login {

@@ -12,6 +12,7 @@
       "tests/**",
       "!tests/unit/login_pages",
       "web-extension/**",
+      "!web-extension/icons",
       "!web-extension/vendor"
     ]
   },
@@ -23,7 +24,7 @@
   },
   "linter": {
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "suspicious": {
         "noConsole": "off",
         "useStrictMode": "error"

@@ -199,7 +199,7 @@ function _onEntryAction(event, element) {
     } else if (event.ctrlKey) {
         _onEntryOpen(element || event.target);
     } else {
-        const value = (element || event.target).innerText;
+        const value = (element || event.target).textContent;
         browser.runtime
             .sendMessage({ type: 'LOGIN_TAB', entry: value, tab: { id: currentTabId, url: currentPageUrl } })
             .then(_onLoginCredentialsDidLogin, logAndDisplayError);
@@ -207,7 +207,7 @@ function _onEntryAction(event, element) {
 }
 
 function _onEntryCopy(element) {
-    sendNativeAppMessage({ type: 'copyToClipboard', entry: element.innerText }).then(
+    sendNativeAppMessage({ type: 'copyToClipboard', entry: element.textContent }).then(
         _onLoginCredentialsDoCopyClipboard,
         logAndDisplayError
     );
@@ -215,12 +215,12 @@ function _onEntryCopy(element) {
 
 function _onEntryOpen(element) {
     browser.runtime
-        .sendMessage({ type: 'OPEN_TAB', entry: element.innerText })
+        .sendMessage({ type: 'OPEN_TAB', entry: element.textContent })
         .then(_onLoginCredentialsDidLogin, logAndDisplayError);
 }
 
 function _onEntryDetails(element) {
-    sendNativeAppMessage({ type: 'getData', entry: element.innerText }).then(
+    sendNativeAppMessage({ type: 'getData', entry: element.textContent }).then(
         (message) => onEntryData(element, message),
         logAndDisplayError
     );
