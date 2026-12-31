@@ -227,7 +227,7 @@ describe('search method', () => {
                 sendNativeAppMessage.mockResolvedValueOnce(['some/entry']);
                 await search.searchHost('mih');
                 createButtonWithCallback.mock.calls[1][1]({
-                    target: { innerText: 'text' },
+                    target: { textContent: 'text' },
                 });
                 expect(browser.runtime.sendMessage.mock.calls).toEqual([[{ entry: 'text', type: 'OPEN_TAB' }]]);
             });
@@ -240,7 +240,7 @@ describe('search method', () => {
                 sendNativeAppMessage.mockImplementation(() => messagePromise);
 
                 createButtonWithCallback.mock.calls[2][1]({
-                    target: { innerText: 'text' },
+                    target: { textContent: 'text' },
                 });
 
                 expect(sendNativeAppMessage.mock.calls).toEqual([[{ type: 'copyToClipboard', entry: 'text' }]]);
@@ -255,7 +255,7 @@ describe('search method', () => {
                 await search.searchHost('mih');
                 sendNativeAppMessage.mockClear();
                 createButtonWithCallback.mock.calls[3][1]({
-                    target: { innerText: 'text' },
+                    target: { textContent: 'text' },
                 });
                 expect(sendNativeAppMessage.mock.calls).toEqual([[{ entry: 'text', type: 'getData' }]]);
             });
@@ -360,7 +360,7 @@ describe('search method', () => {
 
             function addDummySearchResult() {
                 const result = document.createElement('div');
-                result.innerText = 'some text';
+                result.textContent = 'some text';
                 result.classList.add('login');
                 document.getElementById('results').appendChild(result);
             }
@@ -479,7 +479,7 @@ describe('search method', () => {
 
     describe('_onEntryAction', () => {
         test('falls back to event.target if element is null', () => {
-            const event = { target: { innerText: 'value' }, altKey: false, shiftKey: false, ctrlKey: false };
+            const event = { target: { textContent: 'value' }, altKey: false, shiftKey: false, ctrlKey: false };
             search._onEntryAction(event, null);
             expect(browser.runtime.sendMessage).toHaveBeenCalledWith(
                 expect.objectContaining({ entry: 'value', type: 'LOGIN_TAB' })
@@ -512,7 +512,7 @@ describe('search method', () => {
                 expectedMessage: { type: 'OPEN_TAB', entry: 'value' },
             },
         ])('handles modifiers for $comment', ({ altKey, shiftKey, ctrlKey, expectedTriggerType, expectedMessage }) => {
-            const event = { target: { innerText: 'value' }, altKey, shiftKey, ctrlKey };
+            const event = { target: { textContent: 'value' }, altKey, shiftKey, ctrlKey };
             search._onEntryAction(event, null);
             switch (expectedTriggerType) {
                 case 'native-message':

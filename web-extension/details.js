@@ -17,7 +17,7 @@ function onEntryData(element, message) {
             const newDetailView = _detailViewFromMessage(message, settings);
             newDetailView.classList.add('detail-view');
             _insertAfter(newDetailView, element);
-            setLocalStorageKey(LAST_DETAIL_VIEW_PREFIX + urlDomain(currentPageUrl), element.innerText);
+            setLocalStorageKey(LAST_DETAIL_VIEW_PREFIX + urlDomain(currentPageUrl), element.textContent);
         })
     );
 }
@@ -63,14 +63,14 @@ function _createURLValueElement(value) {
     const valueElement = document.createElement('a');
     valueElement.href = value.match(re_weburl)[0];
     valueElement.target = '_blank';
-    valueElement.innerText = value.match(re_weburl)[0];
+    valueElement.textContent = value.match(re_weburl)[0];
     valueElement.addEventListener('click', openURLOnEvent);
     return valueElement;
 }
 
 function _createSimpleValueElement(value) {
     const valueElement = document.createElement('span');
-    valueElement.innerText = value;
+    valueElement.textContent = value;
     valueElement.addEventListener('click', _copyElementToClipboard);
     return valueElement;
 }
@@ -95,7 +95,7 @@ function _appendEntry(container, key, value) {
 
     if (hasKey) {
         const keyElement = document.createElement('span');
-        keyElement.innerText = `${key}:`;
+        keyElement.textContent = `${key}:`;
         keyElement.classList.add('detail-key');
         entryElement.appendChild(keyElement);
     }
@@ -108,7 +108,7 @@ function _appendEntry(container, key, value) {
 
 function _copyElementToClipboard(event) {
     const element = event.target;
-    copyToClipboard(element.innerText);
+    copyToClipboard(element.textContent);
 }
 
 function restoreDetailView() {
@@ -119,7 +119,7 @@ function restoreDetailView() {
         }
 
         Array.from(document.getElementsByClassName('login')).forEach((loginElement) => {
-            if (loginElement.innerText === value) {
+            if (loginElement.textContent === value) {
                 element = loginElement;
             }
         });
