@@ -69,8 +69,7 @@ For details on Pull Requests please read [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 To start with development of this extension
 * clone the repo
-* install latest Node.js LTS version (includes `corepack`)
-* run `corepack enable pnpm` to enable the `pnpm` package manager
+* install latest Node.js LTS version and `pnpm` (see [Node.js download](https://nodejs.org/en/download))
 * run `pnpm install` to install the dependencies
 * run `make develop` to setup the development directories for Firefox and Chrome
 * run `make package` to setup the release directories for Firefox and Chrome
