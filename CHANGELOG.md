@@ -1,3 +1,10 @@
+## 2.1.2 / 2027-01-01
+
+* Improve i18n and HTML/DOM handling in the extension (#340, #363)
+* Add end-to-end tests with Playwright and expand unit test coverage (#323, #324, #328, #333)
+* Migrate development tooling to Biome, pnpm, and Vitest (#315, #317, #320, #321, #322)
+* Maintenance updates (dependencies, CI workflows, documentation)
+
 ## 2.1.1 / 2025-11-28
 
 * Specify "No data collection" for Firefox (#310)
