@@ -1,6 +1,7 @@
 LOCAL_WEB_EXT=node_modules/.bin/web-ext
 
 run-firefox: develop
+		if [ -x /snap/bin/firefox ] && [ -z "$$TMPDIR" ]; then mkdir -p "$(HOME)/snap/firefox/common/tmp" && export TMPDIR="$(HOME)/snap/firefox/common/tmp"; fi; \
 		$(LOCAL_WEB_EXT) run -v --browser-console -s $(CURDIR)/firefox -u https://github.com/login
 
 develop: format
