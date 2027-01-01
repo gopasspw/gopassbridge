@@ -6,6 +6,8 @@ test.beforeEach(async ({ page, extensionId }) => {
 
 test('options page loads successfully', async ({ page }) => {
     await expect(page).toHaveTitle('gopass bridge settings');
+    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+    await expect(page.locator('#defaultfolder')).toHaveValue('Account');
 });
 
 test('can set custom options', async ({ page }) => {
@@ -44,7 +46,9 @@ test('can toggle checkbox options and omit keys', async ({ page }) => {
     await expect(omitKeys).toHaveValue('otpauth,totp');
 
     await markFields.uncheck();
+    await sendNotifications.uncheck();
     await submitAfterFill.uncheck();
+    await handleAuthRequests.uncheck();
     await appendLoginToName.check();
     await omitKeys.fill('otpauth,totp,pin');
 
@@ -55,7 +59,9 @@ test('can toggle checkbox options and omit keys', async ({ page }) => {
     await page.reload();
 
     await expect(markFields).not.toBeChecked();
+    await expect(sendNotifications).not.toBeChecked();
     await expect(submitAfterFill).not.toBeChecked();
+    await expect(handleAuthRequests).not.toBeChecked();
     await expect(appendLoginToName).toBeChecked();
     await expect(omitKeys).toHaveValue('otpauth,totp,pin');
 });

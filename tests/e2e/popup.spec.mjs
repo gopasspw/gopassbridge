@@ -1,97 +1,154 @@
 import { expect, test } from './setup/fixtures.mjs';
 
-test.beforeEach(async ({ page, extensionId }) => {
-    await page.goto(`chrome-extension://${extensionId}/gopassbridge.html`);
-});
+test.describe('popup', () => {
+    test.beforeEach(async ({ page, extensionId }) => {
+        await page.goto(`chrome-extension://${extensionId}/gopassbridge.html`);
+    });
 
-test('popup loads successfully', async ({ page }) => {
-    await expect(page).toHaveTitle('gopass bridge');
-});
+    test('popup loads successfully', async ({ page }) => {
+        await expect(page).toHaveTitle('gopass bridge');
+        const searchInput = page.locator('#search_input');
+        await expect(searchInput).toBeVisible();
+        await expect(searchInput).toHaveAttribute('placeholder', 'start typing to search...');
+        await expect(page.locator('#results .loader')).not.toBeVisible();
+    });
 
-test('create a new secret', async ({ page, gopass }) => {
-    const secretName = 'test-new-secret';
-    const userName = 'test-user';
-    const password = 'test-password';
-    gopass.track(secretName);
+    test('create a new secret', async ({ page, gopass }) => {
+        const secretName = 'test-new-secret';
+        const userName = 'test-user';
+        const password = 'test-password';
+        gopass.track(secretName);
 
-    const searchInput = page.locator('#search_input');
-    await expect(searchInput).toBeVisible();
+        const searchInput = page.locator('#search_input');
+        await expect(searchInput).toBeVisible();
 
-    // Search for non-existent secret
-    await searchInput.fill(secretName);
-    await expect(page.getByText(`no results for ${secretName}`)).toBeVisible();
+        // Search for non-existent secret
+        await searchInput.fill(secretName);
+        await expect(page.getByText(`no results for ${secretName}`)).toBeVisible();
 
-    // Fill form
-    await page.getByRole('button', { name: 'create new login entry' }).click();
-    await page.getByLabel('Name:', { exact: true }).fill(secretName);
-    await page.getByLabel('Login / Username:').fill(userName);
+        // Fill form
+        await page.getByRole('button', { name: 'create new login entry' }).click();
+        await page.getByLabel('Name:', { exact: true }).fill(secretName);
+        await page.getByLabel('Login / Username:').fill(userName);
 
-    // Uncheck Auto generate and fill password
-    await page.getByLabel('Auto generate').uncheck();
-    await page.getByLabel('Password:').fill(password);
+        // Uncheck Auto generate and fill password
+        await page.getByLabel('Auto generate').uncheck();
+        await page.getByLabel('Password:').fill(password);
 
-    // Click Create
-    await page.getByRole('button', { name: 'Create' }).click();
+        // Click Create
+        await page.getByRole('button', { name: 'Create' }).click();
 
-    // Verify return to search page and no error message
-    await expect(searchInput).toBeVisible();
-    await expect(page.getByText('failed to store secret')).not.toBeVisible();
+        // Verify return to search page and no error message
+        await expect(searchInput).toBeVisible();
+        await expect(page.getByText('failed to store secret')).not.toBeVisible();
 
-    // Verify via shell
-    const output = gopass.showPassword(secretName);
-    expect(output).toBe(password);
+        // Verify via shell
+        const output = gopass.showPassword(secretName);
+        expect(output).toBe(password);
 
-    // Search for the new secret
-    await searchInput.fill(secretName);
+        // Search for the new secret
+        await searchInput.fill(secretName);
 
-    // Verify result appears
-    const entry = page.locator('.entry').filter({ hasText: secretName });
-    await expect(entry).toBeVisible();
-    await expect(page.getByText(userName)).not.toBeVisible();
+        // Verify result appears
+        const entry = page.locator('.entry').filter({ hasText: secretName });
+        await expect(entry).toBeVisible();
+        await expect(page.getByText(userName)).not.toBeVisible();
 
-    // Verify content matches input exactly
-    await entry.hover();
-    await entry.getByTitle('Show details').click();
+        // Verify content matches input exactly
+        await entry.hover();
+        await entry.getByTitle('Show details').click();
 
-    const detailView = entry.locator('.detail-view');
-    await expect(detailView).toBeVisible();
+        const detailView = entry.locator('.detail-view');
+        await expect(detailView).toBeVisible();
 
-    await expect(detailView.locator('.detail-key').first()).toBeVisible();
-    await expect(page.getByText('failed to get secret')).not.toBeVisible();
-    await expect(page.getByText(userName)).toBeVisible();
+        await expect(detailView.locator('.detail-key').first()).toBeVisible();
+        await expect(page.getByText('failed to get secret')).not.toBeVisible();
+        await expect(page.getByText(userName)).toBeVisible();
 
-    // Verify copy password
-    await entry.hover();
-    await entry.getByTitle('Copy').click();
-    await expect(page.getByText('copied to clipboard')).toBeVisible();
-});
+        // Verify copy password
+        await entry.hover();
+        await entry.getByTitle('Copy').click();
+        await expect(page.getByText('copied to clipboard')).toBeVisible();
+    });
 
-test('create a new secret with auto-generated password', async ({ page, gopass }) => {
-    const secretName = 'test-autogenerated-secret';
-    const userName = 'auto-user';
-    gopass.track(secretName);
+    test('create a new secret with auto-generated password', async ({ page, gopass }) => {
+        const secretName = 'test-autogenerated-secret';
+        const userName = 'auto-user';
+        gopass.track(secretName);
 
-    const searchInput = page.locator('#search_input');
-    await searchInput.fill(secretName);
-    await expect(page.getByText(`no results for ${secretName}`)).toBeVisible();
+        const searchInput = page.locator('#search_input');
+        await searchInput.fill(secretName);
+        await expect(page.getByText(`no results for ${secretName}`)).toBeVisible();
 
-    await page.getByRole('button', { name: 'create new login entry' }).click();
+        await page.getByRole('button', { name: 'create new login entry' }).click();
 
-    await expect(page.getByLabel('Auto generate')).toBeChecked();
-    await expect(page.getByLabel('Password:')).toBeDisabled();
+        await expect(page.getByLabel('Auto generate')).toBeChecked();
+        await expect(page.getByLabel('Password:')).toBeDisabled();
 
-    await page.getByLabel('Name:', { exact: true }).fill(secretName);
-    await page.getByLabel('Login / Username:').fill(userName);
-    await page.getByLabel('Password length:').fill('16');
+        await page.getByLabel('Name:', { exact: true }).fill(secretName);
+        await page.getByLabel('Login / Username:').fill(userName);
+        await page.getByLabel('Password length:').fill('16');
 
-    await page.getByRole('button', { name: 'Create' }).click();
+        await page.getByRole('button', { name: 'Create' }).click();
 
-    await expect(searchInput).toBeVisible();
-    await expect(page.getByText('failed to store secret')).not.toBeVisible();
+        await expect(searchInput).toBeVisible();
+        await expect(page.getByText('failed to store secret')).not.toBeVisible();
 
-    const generatedPassword = gopass.showPassword(secretName);
-    expect(generatedPassword).toHaveLength(16);
-    expect(gopass.show(secretName)).toContain(userName);
+        const generatedPassword = gopass.showPassword(secretName);
+        expect(generatedPassword).toHaveLength(16);
+        expect(gopass.show(secretName)).toContain(userName);
+    });
+
+    test('search filters secrets and shows entry details', async ({ page, gopass }) => {
+        gopass.insert(
+            'example.test/alice',
+            'alice-secret\nlogin: alice\nurl: https://example.test/account\nnote: work account\n'
+        );
+        gopass.insert('other.test/bob', 'bob-secret\nlogin: bob\n');
+
+        const searchInput = page.locator('#search_input');
+        await searchInput.fill('example.test');
+
+        const aliceEntry = page.locator('.entry').filter({ hasText: 'example.test/alice' });
+        await expect(aliceEntry).toBeVisible();
+        await expect(page.locator('.entry').filter({ hasText: 'other.test/bob' })).not.toBeVisible();
+        await expect(page.getByRole('button', { name: 'create another login entry' })).toBeVisible();
+
+        await aliceEntry.hover();
+        await aliceEntry.getByTitle('Show details').click();
+
+        const detailView = aliceEntry.locator('.detail-view');
+        await expect(detailView).toBeVisible();
+        await expect(detailView).toContainText('alice');
+        await expect(detailView).toContainText('work account');
+        await expect(detailView.locator('a[href="https://example.test/account"]')).toBeVisible();
+
+        // Password must never be displayed in the detail view
+        await expect(detailView).not.toContainText('alice-secret');
+
+        // Clicking Show details again closes the detail view
+        await aliceEntry.hover();
+        await aliceEntry.getByTitle('Show details').click();
+        await expect(detailView).not.toBeVisible();
+    });
+
+    test('creating a duplicate secret displays an error', async ({ page, gopass }) => {
+        const secretName = 'test-duplicate-secret';
+        gopass.insert(secretName, 'original-password\nlogin: orig\n');
+
+        const searchInput = page.locator('#search_input');
+        await searchInput.fill('nonexistent-for-duplicate-test');
+        await page.getByRole('button', { name: 'create new login entry' }).click();
+
+        await page.getByLabel('Name:', { exact: true }).fill(secretName);
+        await page.getByLabel('Auto generate').uncheck();
+        await page.getByLabel('Password:').fill('replacement-password');
+        await page.getByRole('button', { name: 'Create' }).click();
+
+        await expect(searchInput).toBeVisible();
+        await expect(page.locator('.status-text')).toContainText('already exists');
+        expect(gopass.showPassword(secretName)).toBe('original-password');
+    });
 });
 
 test('custom options apply to secret creation', async ({ page, extensionId, gopass }) => {
@@ -127,55 +184,4 @@ test('custom options apply to secret creation', async ({ page, extensionId, gopa
 
     const generatedPassword = gopass.showPassword(expectedPath);
     expect(generatedPassword).toHaveLength(16);
-});
-
-test('search filters secrets and shows entry details', async ({ page, gopass }) => {
-    gopass.insert(
-        'example.test/alice',
-        'alice-secret\nlogin: alice\nurl: https://example.test/account\nnote: work account\n'
-    );
-    gopass.insert('other.test/bob', 'bob-secret\nlogin: bob\n');
-
-    const searchInput = page.locator('#search_input');
-    await searchInput.fill('example.test');
-
-    const aliceEntry = page.locator('.entry').filter({ hasText: 'example.test/alice' });
-    await expect(aliceEntry).toBeVisible();
-    await expect(page.locator('.entry').filter({ hasText: 'other.test/bob' })).not.toBeVisible();
-    await expect(page.getByRole('button', { name: 'create another login entry' })).toBeVisible();
-
-    await aliceEntry.hover();
-    await aliceEntry.getByTitle('Show details').click();
-
-    const detailView = aliceEntry.locator('.detail-view');
-    await expect(detailView).toBeVisible();
-    await expect(detailView).toContainText('alice');
-    await expect(detailView).toContainText('work account');
-    await expect(detailView.locator('a[href="https://example.test/account"]')).toBeVisible();
-
-    // Password must never be displayed in the detail view
-    await expect(detailView).not.toContainText('alice-secret');
-
-    // Clicking Show details again closes the detail view
-    await aliceEntry.hover();
-    await aliceEntry.getByTitle('Show details').click();
-    await expect(detailView).not.toBeVisible();
-});
-
-test('creating a duplicate secret displays an error', async ({ page, gopass }) => {
-    const secretName = 'test-duplicate-secret';
-    gopass.insert(secretName, 'original-password\nlogin: orig\n');
-
-    const searchInput = page.locator('#search_input');
-    await searchInput.fill('nonexistent-for-duplicate-test');
-    await page.getByRole('button', { name: 'create new login entry' }).click();
-
-    await page.getByLabel('Name:', { exact: true }).fill(secretName);
-    await page.getByLabel('Auto generate').uncheck();
-    await page.getByLabel('Password:').fill('replacement-password');
-    await page.getByRole('button', { name: 'Create' }).click();
-
-    await expect(searchInput).toBeVisible();
-    await expect(page.locator('.status-text')).toContainText('already exists');
-    expect(gopass.showPassword(secretName)).toBe('original-password');
 });

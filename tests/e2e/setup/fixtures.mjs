@@ -219,8 +219,8 @@ export const test = base.extend({
 <html>
   <body>
     <form method="POST" action="/submit">
-      <input id="username" name="username" type="text">
-      <input id="password" name="password" type="password">
+      <input id="username" name="username" type="text" autocomplete="username">
+      <input id="password" name="password" type="password" autocomplete="current-password">
       <button type="submit">Log in</button>
     </form>
   </body>
