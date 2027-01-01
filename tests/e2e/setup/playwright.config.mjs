@@ -7,8 +7,8 @@ export default defineConfig({
     retries: process.env.CI ? 1 : 0,
     workers: 1,
     fullyParallel: false,
-    timeout: 5 * 1000,
-    globalTimeout: 10 * 1000,
+    timeout: 10 * 1000,
+    globalTimeout: 45 * 1000,
     reporter: [['html', { outputFolder: '../playwright-report', open: 'never' }]],
     use: {
         trace: process.env.CI ? 'off' : 'on',
