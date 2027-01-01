@@ -3,17 +3,20 @@ import http from 'node:http';
 import path from 'node:path';
 import { test as base, chromium } from '@playwright/test';
 
-async function findPopupTarget(cdp, extensionId) {
-    const popupUrl = `chrome-extension://${extensionId}/gopassbridge.html`;
-    for (let i = 0; i < 60; i++) {
-        const { targetInfos } = await cdp.send('Target.getTargets');
-        const target = targetInfos.find((info) => info.url === popupUrl);
-        if (target) {
+async function getPopupTarget(cdp, popupUrl) {
+    const { targetInfos } = await cdp.send('Target.getTargets');
+    return targetInfos.find((info) => info.url === popupUrl);
+}
+
+async function findPopupTarget(cdp, popupUrl) {
+    let target;
+    await expect
+        .poll(async () => {
+            target = await getPopupTarget(cdp, popupUrl);
             return target;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    throw new Error(`Timed out waiting for action popup target: ${popupUrl}`);
+        })
+        .toBeDefined();
+    return target;
 }
 
 async function evaluateInTarget(cdp, targetId, expression) {
@@ -153,10 +156,12 @@ export const test = base.extend({
     },
 
     actionPopup: async ({ context, page, serviceWorker, extensionId }, use) => {
+        const popupUrl = `chrome-extension://${extensionId}/gopassbridge.html`;
+
         async function runInPopup(expression) {
             const cdp = await context.newCDPSession(page);
             try {
-                const target = await findPopupTarget(cdp, extensionId);
+                const target = await findPopupTarget(cdp, popupUrl);
                 return await evaluateInTarget(cdp, target.targetId, expression);
             } finally {
                 await cdp.detach().catch(() => {});
@@ -192,15 +197,9 @@ export const test = base.extend({
                 return queryInPopup(selector, true);
             },
             async waitForClose() {
-                const popupUrl = `chrome-extension://${extensionId}/gopassbridge.html`;
                 const cdp = await context.newCDPSession(page);
                 try {
-                    await expect
-                        .poll(async () => {
-                            const { targetInfos } = await cdp.send('Target.getTargets');
-                            return targetInfos.some((info) => info.url === popupUrl);
-                        })
-                        .toBe(false);
+                    await expect.poll(() => getPopupTarget(cdp, popupUrl)).toBeUndefined();
                 } finally {
                     await cdp.detach().catch(() => {});
                 }
