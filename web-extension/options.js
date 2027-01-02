@@ -31,7 +31,25 @@ function init() {
 function resetViewState(settings) {
     _setCheckboxes(settings);
     _setTextinputs(settings);
+    _updatePasskeyAvailability();
     console.log('Options view set to settings.');
+}
+
+function _disablePasskeysOption(checkbox) {
+    checkbox.checked = false;
+    checkbox.disabled = true;
+    const label = checkbox.closest('label');
+    if (label) {
+        label.title = browser.i18n.getMessage('optionsUsePasskeysUnsupportedTitle');
+        label.classList.add('disabled');
+    }
+}
+
+function _updatePasskeyAvailability() {
+    const checkbox = document.getElementById('usepasskeys');
+    if (checkbox && !browser.scripting?.registerContentScripts) {
+        _disablePasskeysOption(checkbox);
+    }
 }
 
 function _setCheckboxes(result) {
@@ -44,13 +62,25 @@ function _setCheckboxes(result) {
 }
 
 function _onCheckboxChange(event) {
-    _saveSetting(event.target.id, event.target.checked);
+    const { id, checked } = event.target;
+    if (id === 'usepasskeys' && checked) {
+        return _saveSetting(id, true)
+            .then(() => browser.runtime.sendMessage({ type: 'SYNC_PASSKEY_SCRIPTS' }))
+            .then((supported) => {
+                if (supported === false) {
+                    _disablePasskeysOption(event.target);
+                    return _saveSetting(id, false);
+                }
+            })
+            .catch(logError);
+    }
+    return _saveSetting(id, checked);
 }
 
 function _saveSetting(id, value) {
     const update = {};
     update[id] = value;
-    browser.storage.sync.set(update).then(_showSavingIndicator);
+    return browser.storage.sync.set(update).then(_showSavingIndicator);
 }
 
 function _setTextinputs(result) {

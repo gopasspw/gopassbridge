@@ -11,9 +11,10 @@ describe('service_worker', () => {
     it('should import required scripts', async () => {
         await import(`../../web-extension/service_worker.js`);
 
-        expect(importScriptsMock).toHaveBeenCalledTimes(3);
+        expect(importScriptsMock).toHaveBeenCalledTimes(4);
         expect(importScriptsMock).toHaveBeenNthCalledWith(1, 'vendor/browser-polyfill.js');
         expect(importScriptsMock).toHaveBeenNthCalledWith(2, 'generic.js');
-        expect(importScriptsMock).toHaveBeenNthCalledWith(3, 'background.js');
+        expect(importScriptsMock).toHaveBeenNthCalledWith(3, 'passkey_background.js');
+        expect(importScriptsMock).toHaveBeenNthCalledWith(4, 'background.js');
     });
 });

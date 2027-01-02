@@ -29,7 +29,7 @@ function _insertAfter(newNode, referenceNode) {
 function _excludeKey(key, settings) {
     const _canonicalize = (k) => k.trim().toLowerCase();
     const omit = settings.omitkeys.split(',');
-    omit.push('password'); // Always exclude default "password/Password" key from detail view, user can use copy button
+    omit.push('password', 'passkey'); // Always exclude default "password" and "passkey" keys from detail view
     return omit.some((value) => _canonicalize(value) === _canonicalize(key));
 }
 
